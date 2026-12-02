@@ -11,7 +11,7 @@ import Script from 'next/script'
 import ReverseCalculatorForm from '@/components/calculator/ReverseCalculatorForm'
 import ToolPicker from '@/components/calculator/ToolPicker'
 import RelatedCalculators from '@/components/calculator/RelatedCalculators'
-import { SITE_URL, SITE_NAME, TAX_YEAR, TAX_YEAR_AS_OF_LABEL } from '@/lib/constants'
+import { SITE_URL, SITE_NAME, TAX_YEAR, TAX_YEAR_AS_OF_LABEL, LONG_TERM_CARE_BASIS_LABEL } from '@/lib/constants'
 
 const PATH = '/target-salary-calculator'
 
@@ -94,6 +94,7 @@ export default function Page() {
 
         <p className="text-gray-500 mb-6">
           {TAX_YEAR_AS_OF_LABEL} · 원하는 월 실수령액 → 필요한 최소 연봉
+          <span className="block text-sm">{LONG_TERM_CARE_BASIS_LABEL}</span>
         </p>
 
         <div className="mt-6">

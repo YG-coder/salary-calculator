@@ -23,8 +23,9 @@ function expectedHealth(monthly: number): number {
   return Math.min(Math.max(byRate, EMPLOYEE_MIN), EMPLOYEE_MAX)
 }
 function expectedLongTerm(health: number): number {
-  // 건강보험료 × 0.9448% / 7.19%, 10원 미만 절사
-  return Number((BigInt(health) * BigInt(9_448)) / BigInt(719_000)) * 10
+  // 기본 기준일(12월 31일)은 2026년 11~12월분: 건강보험료 × 13.14%, 10원 미만 절사.
+  // 2026-12-02 변경: 1~10월분의 0.9448%/7.19%(반올림 전)에서 바뀌었다. 4,591,740원이면 603,370 → 603,350원.
+  return Number((BigInt(health) * BigInt(1_314)) / BigInt(100_000)) * 10
 }
 
 describe('건강보험 보수월액보험료 상·하한 (보건복지부고시 제2025-222호)', () => {
@@ -45,11 +46,11 @@ describe('건강보험 보수월액보험료 상·하한 (보건복지부고시 
     [280_000,     10_080,     1_320,    false, true],  // 요율 10,060 → 하한
     [280_389,     10_080,     1_320,    false, true],  // 요율 10,070 → 하한
     [280_668,     10_090,     1_320,    false, false], // 요율 10,090 ≥ 하한
-    [5_000_000,   179_750,    23_620,   false, false],
-    [127_725_000, 4_591_710,  603_370,  false, false], // 상한 직전
-    [127_726_000, 4_591_740,  603_370,  false, false], // 요율 = 상한 (정확한 경계)
-    [127_726_100, 4_591_740,  603_370,  true,  false], // 요율 4,591,750 → 상한
-    [200_000_000, 4_591_740,  603_370,  true,  false],
+    [5_000_000,   179_750,    23_610,   false, false],
+    [127_725_000, 4_591_710,  603_350,  false, false], // 상한 직전
+    [127_726_000, 4_591_740,  603_350,  false, false], // 요율 = 상한 (정확한 경계)
+    [127_726_100, 4_591_740,  603_350,  true,  false], // 요율 4,591,750 → 상한
+    [200_000_000, 4_591_740,  603_350,  true,  false],
   ])('월 과세 급여 %i원 → 건강보험 %i원 / 장기요양 %i원', (monthly, health, longTerm, capped, floored) => {
     expect(expectedHealth(monthly)).toBe(health)
     expect(expectedLongTerm(health)).toBe(longTerm)
@@ -68,14 +69,14 @@ describe('건강보험 보수월액보험료 상·하한 (보건복지부고시 
     }
   }, 30_000)
 
-  it('연봉 24억원·비과세 0원의 실수령액 계산에 상한이 반영된다 (건강 4,591,740 / 요양 603,370)', () => {
+  it('연봉 24억원·비과세 0원의 실수령액 계산에 상한이 반영된다 (건강 4,591,740 / 요양 603,350)', () => {
     const r = calculateSalary({ annualSalary: 2_400_000_000, nonTaxable: 0, dependents: 1 })
     expect(r.breakdown.healthInsurance).toBe(4_591_740)
-    expect(r.breakdown.longTermCare).toBe(603_370)
+    expect(r.breakdown.longTermCare).toBe(603_350)
     expect(r.flags.healthInsuranceCapped).toBe(true)
     expect(r.flags.healthInsuranceFloored).toBe(false)
     expect(r.breakdown.totalDeduction).toBe(
-      r.breakdown.nationalPension + 4_591_740 + 603_370 + r.breakdown.employment + r.breakdown.incomeTax + r.breakdown.localTax,
+      r.breakdown.nationalPension + 4_591_740 + 603_350 + r.breakdown.employment + r.breakdown.incomeTax + r.breakdown.localTax,
     )
   })
 
@@ -98,8 +99,8 @@ describe('건강보험 보수월액보험료 상·하한 (보건복지부고시 
     expect(r.healthInsurance).toBe(EMPLOYEE_MAX)
     expect(r.employerHealth).toBe(EMPLOYEE_MAX)
     expect(r.healthInsurance + r.employerHealth).toBe(TOTAL_MAX)
-    expect(r.longTermCare).toBe(603_370)
-    expect(r.employerLongTerm).toBe(603_370)
+    expect(r.longTermCare).toBe(603_350)
+    expect(r.employerLongTerm).toBe(603_350)
     expect(r.healthInsuranceCapped).toBe(true)
     const low = calculateSocialInsurance({ monthlyGross: 100_000 })
     expect(low.healthInsurance).toBe(EMPLOYEE_MIN)
@@ -116,6 +117,6 @@ describe('건강보험 보수월액보험료 상·하한 (보건복지부고시 
       industrialAccidentRate: 0.007,
     })
     expect(employer.employerBurden.healthInsurance).toBe(EMPLOYEE_MAX)
-    expect(employer.employerBurden.longTermCare).toBe(603_370)
+    expect(employer.employerBurden.longTermCare).toBe(603_350)
   })
 })

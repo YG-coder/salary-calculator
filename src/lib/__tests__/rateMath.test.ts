@@ -47,13 +47,21 @@ describe('요율 적용의 독립 정수 검증', () => {
 
   it('장기요양 — 건강보험 0~200만원의 모든 10원 입력이 법정 정수 비율과 같다', () => {
     // 건강보험료는 이미 10원 단위. H=10k이면 장기요양 10원 단위는
-    // k × 9448 / 71900의 정수 몫이다. 13.14%라는 표시값을 사용하지 않는다.
+    // 2026년 1~10월분: k × 9448 / 71900의 정수 몫(반올림 전 비율).
+    // 2026년 11~12월분: k × 1314 / 10000의 정수 몫(법률 제21690호, 다섯째 자리 반올림 13.14%).
+    // 2026-12-02 변경: 기본 기준일(12월 31일)이 11~12월분이 되어, 기존 산식 검증은 10월분 날짜를 명시한다.
+    const october = new Date('2026-10-31T12:00:00+09:00')
     let remainder = 0
     let units = 0
+    let roundedRemainder = 0
+    let roundedUnits = 0
     for (let health = 0; health <= 2_000_000; health += 10) {
-      if (calculateLongTermCare(health) !== units * 10) throw new Error(`건강보험 ${health}원`)
+      if (calculateLongTermCare(health, october) !== units * 10) throw new Error(`10월분 건강보험 ${health}원`)
+      if (calculateLongTermCare(health) !== roundedUnits * 10) throw new Error(`11~12월분 건강보험 ${health}원`)
       remainder += 9_448
       if (remainder >= 71_900) { units += 1; remainder -= 71_900 }
+      roundedRemainder += 1_314
+      if (roundedRemainder >= 10_000) { roundedUnits += 1; roundedRemainder -= 10_000 }
     }
     expect(RATES.longTermCareIncome).toBe(0.009448)
   })

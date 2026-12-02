@@ -20,7 +20,7 @@ import {
   SALARY_AMOUNTS_MAN,
   type SalaryEvent,
 } from '@/lib/salaryPageData'
-import { SITE_URL, SITE_NAME, TAX_YEAR, TAX_YEAR_AS_OF_LABEL } from '@/lib/constants'
+import { SITE_URL, SITE_NAME, TAX_YEAR, TAX_YEAR_AS_OF_LABEL, LONG_TERM_CARE_BASIS_LABEL } from '@/lib/constants'
 
 type PageProps = {
   params: Promise<{ amount: string }>
@@ -135,6 +135,7 @@ export default async function SalaryDetailPage({ params }: PageProps) {
           4대보험과 소득세 공제 내역을 계산했습니다. 실제 급여는 회사의 급여 규정,
           비과세 항목, 부양가족 수, 상여금 지급 방식에 따라 달라질 수 있습니다.
         </p>
+        <p className="mt-2 text-sm text-slate-500">{LONG_TERM_CARE_BASIS_LABEL}입니다.</p>
       </section>
 
       {/* 대표 결과 */}

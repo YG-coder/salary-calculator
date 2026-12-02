@@ -8,7 +8,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { withPageMetadata } from '@/lib/metadata'
 import { ROUTES } from '@/lib/routes'
-import { TAX_YEAR, TAX_YEAR_AS_OF_LABEL } from '@/lib/constants'
+import { TAX_YEAR, TAX_YEAR_AS_OF_LABEL, LONG_TERM_CARE_BASIS_LABEL } from '@/lib/constants'
 import {
   SALARY_TABLE_CONDITION_ITEMS,
   buildSalaryTableRows,
@@ -39,7 +39,7 @@ export default function SalaryTablePage() {
       </nav>
 
       <h1 className="text-3xl font-bold mb-2">연봉 실수령액 표</h1>
-      <p className="text-gray-500">{TAX_YEAR_AS_OF_LABEL} · {RANGE_TEXT}</p>
+      <p className="text-gray-500">{TAX_YEAR_AS_OF_LABEL} · {RANGE_TEXT}<span className="block text-sm">{LONG_TERM_CARE_BASIS_LABEL}</span></p>
 
       <section aria-labelledby="salary-table-conditions" className="mt-6 card p-5">
         <h2 id="salary-table-conditions" className="text-base font-bold text-slate-900">계산 조건</h2>

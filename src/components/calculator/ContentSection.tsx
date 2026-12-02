@@ -12,7 +12,7 @@ import { withParticle } from "@/lib/korean";
  *   수정: 데이터 객체에 monthlyGross 직접 포함
  */
 import Link from 'next/link'
-import { TAX_YEAR, LONG_TERM_CARE_RATIO_LABEL, TAX_YEAR_AS_OF, RATES, PENSION_LIMITS, getPensionRateForYear, HEALTH_PREMIUM_LIMITS } from '@/lib/constants'
+import { TAX_YEAR, LONG_TERM_CARE_RATIO_LABEL, LONG_TERM_CARE_BASIS_LABEL, TAX_YEAR_AS_OF, RATES, PENSION_LIMITS, getPensionRateForYear, HEALTH_PREMIUM_LIMITS } from '@/lib/constants'
 import { calculateSalary, formatKRW } from '@/lib/salary'
 
 const pensionMinMan = Math.floor(PENSION_LIMITS.min / 10_000)
@@ -72,7 +72,7 @@ export default function ContentSection() {
               },
               {
                 name: '장기요양보험',
-                desc: `건강보험료에 (${LONG_TERM_CARE_RATIO_LABEL})를 곱합니다. 건강보험료 대비 약 ${(RATES.longTermCare * 100).toFixed(2)}%입니다. 노인 장기요양 서비스 재원 마련을 위해 건강보험료와 함께 납부하며, 건강보험료가 결정되면 자동으로 산출됩니다.`,
+                desc: `건강보험료에 ${(RATES.longTermCare * 100).toFixed(2)}%를 곱합니다. (${LONG_TERM_CARE_RATIO_LABEL})를 소수점 다섯째 자리에서 반올림한 비율이며, ${LONG_TERM_CARE_BASIS_LABEL}입니다. 2026년 1~10월분은 반올림하기 전 비율을 써서 10원 차이가 날 수 있습니다. 노인 장기요양 서비스 재원 마련을 위해 건강보험료와 함께 납부하며, 건강보험료가 결정되면 자동으로 산출됩니다.`,
               },
               {
                 name: '고용보험',

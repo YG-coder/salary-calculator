@@ -8,7 +8,7 @@ import { SITE } from '@/lib/site'
 import { TAX_YEAR_AS_OF, getKoreanYear } from './policyYear'
 import { getMinimumHourlyWage } from './policy/annualRates'
 
-export { getMinimumHourlyWage, getLongTermCareRate, MINIMUM_WAGE_PERIODS, LONG_TERM_CARE_RATE_PERIODS } from './policy/annualRates'
+export { getMinimumHourlyWage, getLongTermCareRate, getLongTermCareBasisLabel, MINIMUM_WAGE_PERIODS, LONG_TERM_CARE_RATE_PERIODS, LONG_TERM_CARE_BASIS_LABEL } from './policy/annualRates'
 
 export { SITE }
 
@@ -35,8 +35,9 @@ export const RATES = {
 
   /**
    * 화면 참고용 건강보험료 대비 비율 (약 13.14%).
-   * 실제 계산은 소득 대비 법정 요율 0.9448% / 건강보험 전체 요율 7.19%의
-   * 정확한 분수를 사용한다. 출처: 국민건강보험공단 2026년도 보험료율 안내.
+   * 실제 계산은 보험료 월분별 비율을 쓴다(policy/annualRates.ts): 2026년 1~10월분은
+   * 0.9448% / 7.19%의 정확한 분수, 11월분부터는 다섯째 자리에서 반올림한 13.14%.
+   * 출처: 국민건강보험공단 2026년도 보험료율 안내, 2026-11-11 산정방식 변경 안내.
    */
   longTermCare: LONG_TERM_CARE_INCOME_RATE / HEALTH_INSURANCE_TOTAL_RATE,
   /** 노인장기요양보험법 시행령 제4조: 100만분의 9,448 */
@@ -52,7 +53,7 @@ export const RATES = {
   localTax: 0.1,
 } as const
 
-/** 화면에 표시하는 공단의 장기요양 산식. 계산은 반올림 전의 법정 요율로 수행한다. */
+/** 화면에 표시하는 공단의 장기요양 산식. 계산에 쓰는 월분별 비율은 policy/annualRates.ts에 있다. */
 export const LONG_TERM_CARE_RATIO_LABEL = `${(RATES.longTermCareIncome * 100).toFixed(4)}% ÷ ${(RATES.healthInsuranceTotal * 100).toFixed(2)}%`
 
 // ── 국민연금 사업장가입자 부담률 (연도별) ──────────────────────

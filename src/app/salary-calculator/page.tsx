@@ -12,7 +12,7 @@ import ContentSection from '@/components/calculator/ContentSection'
 import FaqSection from '@/components/calculator/FaqSection'
 import RelatedCalculators from '@/components/calculator/RelatedCalculators'
 import SalaryAmountLinks from '@/components/calculator/SalaryAmountLinks'
-import { SITE_URL, SITE_NAME, TAX_YEAR, TAX_YEAR_AS_OF_LABEL } from '@/lib/constants'
+import { SITE_URL, SITE_NAME, TAX_YEAR, TAX_YEAR_AS_OF_LABEL, LONG_TERM_CARE_BASIS_LABEL } from '@/lib/constants'
 import { buildWebAppJsonLd, buildFaqJsonLd } from '@/lib/jsonld'
 
 const PATH = '/salary-calculator'
@@ -87,6 +87,7 @@ export default function Page() {
 
         <p className="text-gray-500 mb-6">
           {TAX_YEAR_AS_OF_LABEL} · 4대보험 + 소득세 자동 계산
+          <span className="block text-sm">{LONG_TERM_CARE_BASIS_LABEL}</span>
         </p>
 
         <div className="mt-6">

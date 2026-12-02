@@ -16,7 +16,10 @@ const longTermCareCalculators = new Map(LONG_TERM_CARE_RATE_PERIODS.map(period =
   period.startDate, createFloor10Rate(period.healthPremiumNumerator, period.healthPremiumDenominator),
 ]))
 
-/** 상·하한 적용 후 건강보험료에 월분별 비율을 적용한다. 2026년 기존 산식 유지, 2027년 건보료 대비 13.90%. */
+/**
+ * 상·하한 적용 후 건강보험료에 보험료 월분별 비율을 적용한다. asOfDate는 보험료 월분을 고르는 기준일이다.
+ * 2026년 1~10월분 기존 산식, 11~12월분 13.14%, 2027년 13.90%.
+ */
 export function calculateLongTermCare(healthPremium: number, asOfDate: Date = TAX_YEAR_AS_OF): number {
   const period = getLongTermCareRate(asOfDate)
   return longTermCareCalculators.get(period.startDate)!(healthPremium)

@@ -41,17 +41,23 @@ describe('2027년 확정 기준 등록', () => {
     expect(getMinimumHourlyWage()).toBe(MIN_HOURLY_WAGE_2026)
     expect(getMinimumHourlyWage()).toBe(10320)
     expect(RATES.longTermCareIncome).toBe(0.009448)
-    expect(calculateLongTermCare(50380)).toBe(6620)
+    // 2026-12-02 변경: 기본 기준일 12월 31일은 11~12월분(13.14%)이라 50,380 × 0.1314 = 6,619.9 → 6,610원.
+    // 반올림 전 비율의 6,620원은 1~10월분에만 남는다(longTermCarePremiumMonth.test.ts).
+    expect(calculateLongTermCare(50380)).toBe(6610)
     expect(() => calculateSalary({ annualSalary: 36000000, nonTaxable: 0, dependents: 1 }, first2027)).toThrow('2026년 정책 데이터')
   })
 
   it('2026·2027년 보험료 구간을 독립 정수 산술과 대조한다', () => {
-    // 0~719,000원 건보료의 10원 단위 전체. 2026년 기존 정확 비율, 2027년 공식 발표 13.90%.
+    // 0~719,000원 건보료의 10원 단위 전체. 2026년 1~10월분 기존 정확 비율, 11~12월분 13.14%, 2027년 공식 발표 13.90%.
+    // 2026-12-02 변경: 2026년 말일은 11~12월분이므로 기존 비율 대조는 10월 말일로 옮겼다.
+    const lastOctober = new Date('2026-10-31T14:59:59.999Z')
     for (let health = 0; health <= 719000; health += 10) {
       const amount = BigInt(health)
-      const before = Number(amount * BigInt(9448) / BigInt(719000) * BigInt(10))
+      const untilOctober = Number(amount * BigInt(9448) / BigInt(719000) * BigInt(10))
+      const fromNovember = Number(amount * BigInt(1314) / BigInt(100000) * BigInt(10))
       const after = Number(amount * BigInt(139) / BigInt(10000) * BigInt(10))
-      if (calculateLongTermCare(health, last2026) !== before) throw new Error(`2026 건보료 ${health}`)
+      if (calculateLongTermCare(health, lastOctober) !== untilOctober) throw new Error(`2026 1~10월분 건보료 ${health}`)
+      if (calculateLongTermCare(health, last2026) !== fromNovember) throw new Error(`2026 11~12월분 건보료 ${health}`)
       if (calculateLongTermCare(health, first2027) !== after) throw new Error(`2027 건보료 ${health}`)
     }
   })

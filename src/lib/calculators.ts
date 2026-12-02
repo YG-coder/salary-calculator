@@ -81,7 +81,7 @@ export function calculateSocialInsurance(
   const health = calculateEmployeeHealthInsurance(monthlyTaxable, asOfDate)
   const healthInsurance = health.amount
 
-  // 장기요양: 상·하한 적용 후 건강보험료에 공단의 법정 요율 비율을 반올림 없이 적용한다.
+  // 장기요양: 상·하한 적용 후 건강보험료에 보험료 월분별 비율을 적용한다(2026년 11월분부터 13.14%).
   const longTermCare = calculateLongTermCare(healthInsurance, asOfDate)
 
   // 고용보험 (근로자 0.9%)
