@@ -1,4 +1,5 @@
 import { withPageMetadata } from "@/lib/metadata";
+import { SITE } from "@/lib/site";
 import { withParticle } from "@/lib/korean";
 /**
  * src/app/about/page.tsx
@@ -265,7 +266,7 @@ export default function AboutPage() {
               href={SITE_URL}
               className="font-semibold text-brand-700 underline"
             >
-              {SITE_URL}
+              {SITE.displayUrl}
             </a>
           </p>
         </div>
