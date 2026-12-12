@@ -75,7 +75,7 @@ const TENURE_OPTIONS: { value: AnnualLeaveTenureCategory; label: string; hint: s
 ]
 
 const RELATED = [
-  { href: '/weekly-holiday-pay-calculator', emoji: '📅', label: '주휴수당 계산기', description: '주 15시간 이상 근무 시 주휴수당' },
+  { href: '/weekly-holiday-pay-calculator', emoji: '📅', label: '주휴수당 계산기', description: '주 소정근로시간과 개근 여부로 주휴수당 계산' },
   { href: '/severance-pay-calculator', emoji: '📦', label: '퇴직금 계산기', description: '근속기간별 퇴직금 산출' },
   { href: '/salary-calculator', emoji: '💰', label: '실수령액 계산기', description: '연봉 기준 월 실수령액' },
 ]
@@ -377,7 +377,7 @@ export default function AnnualLeavePayCalculatorPage() {
                 </table>
               </div>
               <p className="mt-2 text-[11px] text-sky-600">
-                근로기준법 제60조 기준. {ADDITIONAL_LEAVE_START_YEARS}년 차부터 매 {ADDITIONAL_LEAVE_INTERVAL_YEARS}년마다 1일씩 가산되며,
+                근로기준법 제60조 기준. 근속 {ADDITIONAL_LEAVE_START_YEARS}년을 채운 때부터 매 {ADDITIONAL_LEAVE_INTERVAL_YEARS}년마다 1일씩 가산되며,
                 {' '}{ANNUAL_LEAVE_CAP_YEARS}년 이상 근속 시 가산 연차를 포함해 최대 {ANNUAL_LEAVE_MAX_DAYS}일이 적용됩니다.
               </p>
             </div>
@@ -408,13 +408,12 @@ export default function AnnualLeavePayCalculatorPage() {
                     근로기준법 제60조는 근속연수별 연차 일수를 다음과 같이 정합니다.
                     1년 미만 신규 입사자는 1개월 개근 시 1일씩, 최대 {SUB_ONE_YEAR_MAX_DAYS}일까지 발생합니다
                     (제2항). 1년간 {ATTENDANCE_RATE_THRESHOLD * 100}% 이상 출근하면 {ANNUAL_LEAVE_BASE_DAYS}일이 부여되며(제1항),
-                    {' '}{ADDITIONAL_LEAVE_START_YEARS}년 차부터 매 {ADDITIONAL_LEAVE_INTERVAL_YEARS}년마다 1일씩 가산됩니다(제4항).
+                    {' '}근속 {ADDITIONAL_LEAVE_START_YEARS}년을 채운 때부터 매 {ADDITIONAL_LEAVE_INTERVAL_YEARS}년마다 1일씩 가산됩니다(제4항).
                     가산 연차를 포함한 총 연차일수는 최대 {ANNUAL_LEAVE_MAX_DAYS}일입니다.
                   </p>
                   <p>
-                    예를 들어 근속 3년 차는 {calculateAnnualLeaveDays(3)}일, 5년 차는 {calculateAnnualLeaveDays(5)}일,
-                    10년 차는 {calculateAnnualLeaveDays(10)}일, {ANNUAL_LEAVE_CAP_YEARS}년 차
-                    이상은 상한선인 {ANNUAL_LEAVE_MAX_DAYS}일을 받습니다. 단, 1년간 출근율이 {ATTENDANCE_RATE_THRESHOLD * 100}% 미만이면
+                    예를 들어 근속 3년을 채우면 {calculateAnnualLeaveDays(3)}일, 5년을 채우면 {calculateAnnualLeaveDays(5)}일,
+                    10년을 채우면 {calculateAnnualLeaveDays(10)}일, {ANNUAL_LEAVE_CAP_YEARS}년을 채우면 상한선인 {ANNUAL_LEAVE_MAX_DAYS}일을 받습니다. 단, 1년간 출근율이 {ATTENDANCE_RATE_THRESHOLD * 100}% 미만이면
                     개근한 월수만큼만 부여됩니다.
                   </p>
                 </>
@@ -516,7 +515,7 @@ export default function AnnualLeavePayCalculatorPage() {
           referenceTable={{
             caption: '근속연수별 법정 연차 일수',
             footnote:
-              `근로기준법 제60조 기준. 일수는 계산 함수에서 생성됩니다. 1년 미만은 1개월 개근당 1일(최대 ${SUB_ONE_YEAR_MAX_DAYS}일), 365일 근무 후 퇴직도 최대 ${SUB_ONE_YEAR_MAX_DAYS}일이며, ${ANNUAL_LEAVE_CAP_YEARS}년 차부터는 상한 ${ANNUAL_LEAVE_MAX_DAYS}일이 적용됩니다.`,
+              `근로기준법 제60조 기준. 일수는 계산 함수에서 생성됩니다. 1년 미만은 1개월 개근당 1일(최대 ${SUB_ONE_YEAR_MAX_DAYS}일), 365일 근무 후 퇴직도 최대 ${SUB_ONE_YEAR_MAX_DAYS}일이며, ${ANNUAL_LEAVE_CAP_YEARS}년을 채우면 상한 ${ANNUAL_LEAVE_MAX_DAYS}일이 적용됩니다.`,
             headers: ['연차 일수', `수당 환산 (1일 ${GUIDE_SAMPLE_DAILY_WAGE.toLocaleString('ko-KR')}원 가정)`],
             rows: [
               {

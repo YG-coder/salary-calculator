@@ -96,7 +96,7 @@ export default function WeeklyHolidayPayCalculatorPage() {
   return (
     <main className="flex-1 max-w-3xl mx-auto px-4 py-10">
       <h1 className="text-3xl font-bold mb-2">주휴수당 계산기</h1>
-      <p className="text-gray-500 mb-6">{TAX_YEAR}년 기준 · 주 15시간 이상 근무 시 주휴수당 계산</p>
+      <p className="text-gray-500 mb-6">{TAX_YEAR}년 기준 · 주 소정근로시간과 개근 여부로 주휴수당 계산</p>
 
       <div className="mt-6 space-y-6">
         <InputCard title="근무 정보 입력">
@@ -242,7 +242,7 @@ export default function WeeklyHolidayPayCalculatorPage() {
             <div className="card p-5 bg-sky-50 border-sky-100">
               <h3 className="text-sm font-bold text-sky-800 mb-2">주휴수당 계산 기준</h3>
               <ul className="text-xs text-sky-700 space-y-1 leading-relaxed">
-                <li>• 1주 소정근로시간이 15시간 이상인 근로자에게 주 1일의 유급휴일 부여</li>
+                <li>• 4주 평균 주 소정근로시간이 15시간 이상이고 해당 주의 소정근로일을 개근하면 주 1일의 유급휴일 부여</li>
                 <li>• 주휴수당 = 1일 소정근로시간 × 시간당 통상임금</li>
                 <li>• 1일 소정근로시간 = 주 소정근로시간 ÷ 5 (최대 8시간)</li>
                 <li>• 주 40시간 이상 근로자: 8시간 × 시급</li>
@@ -261,10 +261,9 @@ export default function WeeklyHolidayPayCalculatorPage() {
             <p>
               주휴수당은 1주 동안 소정의 근로일을 모두 개근한 근로자에게 사용자가
               유급으로 부여해야 하는 주 1일의 휴일에 대한 임금입니다. 「근로기준법」
-              제55조에 따라 정규직·계약직·아르바이트 등 고용 형태와 무관하게 4주 평균
-              주 15시간 이상 근무하는 모든 근로자에게 적용됩니다. 시간제 근로자도 주
-              15시간 이상이면 비례하여 주휴수당을 받을 수 있으며, 미지급 시 임금체불로
-              신고할 수 있습니다.
+              제55조에 따른 유급휴일은 고용 형태와 관계없이 4주 평균 주 소정근로시간이
+              15시간 이상이고 해당 주의 소정근로일을 개근한 근로자에게 적용됩니다.
+              근로기간이 4주 미만이면 그 기간을 평균합니다.
             </p>
           }
           sections={[
