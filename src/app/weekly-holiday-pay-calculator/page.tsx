@@ -116,10 +116,10 @@ export default function WeeklyHolidayPayCalculatorPage() {
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm pointer-events-none">시간</span>
             </div>
             <p className="hint">
-              주 15시간 이상 근무 시 주휴수당 발생
+              주 소정근로시간 요건은 15시간 이상입니다.
               {wh > 0 && (
                 <span className={wh >= 15 ? ' text-emerald-600 font-semibold' : ' text-red-600 font-semibold'}>
-                  {' '}· {wh >= 15 ? '✓ 주휴수당 발생' : '✗ 주휴수당 미발생'}
+                  {' '}· {wh >= 15 ? '✓ 15시간 이상 요건 충족' : '✗ 주휴수당 미발생'}
                 </span>
               )}
             </p>
