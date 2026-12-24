@@ -17,6 +17,9 @@ import {
   type BonusPeriodType,
 } from '@/lib/policy/bonus'
 import { formatKRW } from '@/lib/salary'
+import { getYearAsOf, type PolicyYear } from '@/lib/policyYear'
+import { usePolicyYear } from '@/components/policy/PolicyPhase'
+import { AppliedBasisNotice, PolicyYearPicker } from '@/components/policy/BasisPicker'
 
 function formatAmount(value: string, max?: number) { return formatAmountInput(value, max) }
 function parseAmount(value: string, max?: number) { return parseAmountInput(value, max) }
@@ -40,6 +43,7 @@ const PERIOD_OPTIONS: { value: BonusPeriodType; label: string; hint: string }[] 
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
 
 export default function BonusForm() {
+  const { year, isAuto, outdated, setChosen } = usePolicyYear()
   const [bonus, setBonus] = useState('')
   const [monthlyPay, setMonthlyPay] = useState('')
   const [periodType, setPeriodType] = useState<BonusPeriodType>('withPeriod')
@@ -51,8 +55,8 @@ export default function BonusForm() {
   const [children, setChildren] = useState('0')
   const [usePrepaidInput, setUsePrepaidInput] = useState(false)
   const [prepaidTax, setPrepaidTax] = useState('')
-  const calculationInputs = { bonus, monthlyPay, periodType, periodMonths, paymentMonth, hasPrevBonus, prevBonusMonth, dependents, children, usePrepaidInput, prepaidTax }
-  const { result, setResult, isStale } =
+  const calculationInputs = { bonus, monthlyPay, periodType, periodMonths, paymentMonth, hasPrevBonus, prevBonusMonth, dependents, children, usePrepaidInput, prepaidTax, year }
+  const { result, setResult, isStale, submittedInput } =
     useCalculationResult<BonusWithholdingResult, typeof calculationInputs>(calculationInputs)
   const [submittedBonus, setSubmittedBonus] = useState(0)
 
@@ -80,16 +84,19 @@ export default function BonusForm() {
         dependents: dep,
         childCount8to20: Math.min(Number(children) || 0, Math.max(0, dep - 1)),
         prepaidTax: usePrepaidInput ? parseAmount(prepaidTax, MAX_PREPAID_TAX) : undefined,
-      }),
+      }, getYearAsOf(year)),
     )
     setSubmittedBonus(b)
   }, [bonus, monthlyPay, periodType, periodMonths, paymentMonth, hasPrevBonus,
-      prevBonusMonth, dependents, children, usePrepaidInput, prepaidTax, setResult])
+      prevBonusMonth, dependents, children, usePrepaidInput, prepaidTax, year, setResult])
 
   return (
     <div className="space-y-6">
       <div className="card p-6 space-y-5">
         <h2 className="text-base font-bold text-slate-800">상여금 정보 입력</h2>
+
+        <PolicyYearPicker legend="상여금 지급 연도" year={year} isAuto={isAuto} outdated={outdated} onChoose={setChosen}
+          autoHint="오늘 날짜(한국시간)에 맞춘 연도입니다. 소득세는 상여금을 실제로 받는 날을 기준으로 합니다." />
 
         <div>
           <label htmlFor="bonus" className="label">상여금액 <span className="text-red-400">*</span></label>
@@ -262,9 +269,15 @@ export default function BonusForm() {
         )}
       </div>
 
-      <CalculationNotice isStale={isStale} />
+      <CalculationNotice isStale={isStale} basisChanged={submittedInput !== null && submittedInput.year !== year} />
 
-      {result && <BonusResult r={result} bonus={submittedBonus} />}
+      {result && submittedInput && (
+        <>
+          <BonusResult r={result} bonus={submittedBonus} />
+          <AppliedBasisNotice label={`${submittedInput.year}년 지급 기준 · 근로소득 간이세액표`} unit="이번 상여금에서"
+            asOf={getYearAsOf(submittedInput.year as PolicyYear)} monthlyTaxable={submittedBonus} longTermCare={false} />
+        </>
+      )}
     </div>
   )
 }

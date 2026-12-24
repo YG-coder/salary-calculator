@@ -12,19 +12,27 @@ import ContentSection from '@/components/calculator/ContentSection'
 import FaqSection from '@/components/calculator/FaqSection'
 import RelatedCalculators from '@/components/calculator/RelatedCalculators'
 import SalaryAmountLinks from '@/components/calculator/SalaryAmountLinks'
-import { SITE_URL, SITE_NAME, TAX_YEAR, TAX_YEAR_AS_OF_LABEL, LONG_TERM_CARE_BASIS_LABEL } from '@/lib/constants'
+import { SITE_URL, SITE_NAME } from '@/lib/constants'
+import { BasisLabelText, LongTermCareBasisText, ByPayrollBasis, PayrollBasisExpiredNotice } from '@/components/policy/PolicyPhase'
+import { getServerPolicyYear, getServerPayrollBasis, renderByBasis } from '@/lib/serverPolicy'
 import { buildWebAppJsonLd, buildFaqJsonLd } from '@/lib/jsonld'
 
 const PATH = '/salary-calculator'
 
-export const metadata: Metadata = withPageMetadata({
-  title: `연봉 실수령액 계산기 ${TAX_YEAR} | ${SITE_NAME}`,
-  description: `${TAX_YEAR}년 기준 연봉 실수령액을 빠르게 계산하세요. 4대보험(국민연금·건강보험·고용보험) 및 소득세·지방소득세 자동 반영.`,
-  // ⚠️ 홈의 연봉별 표에서 ?salary=...&nonTaxable=... 형태로 들어오므로 쿼리가 붙은
-  //    URL이 별도 페이지로 색인되지 않도록 기본 주소를 canonical로 고정한다.
-  //    SITE_URL은 metadataBase를 통해 프로젝트 표준인 퓨니코드로 출력된다.
-  alternates: { canonical: `${SITE_URL}${PATH}` },
-}, "/salary-calculator")
+/** 제목·설명의 연도가 새해에 바뀌도록 한 시간마다 다시 만든다. 화면 본문은 브라우저에서 바로 바뀐다. */
+export const revalidate = 3600
+
+export function generateMetadata(): Metadata {
+  const year = getServerPolicyYear()
+  return withPageMetadata({
+    title: `연봉 실수령액 계산기 ${year} | ${SITE_NAME}`,
+    description: `${year}년 기준 연봉 실수령액을 빠르게 계산하세요. 4대보험(국민연금·건강보험·고용보험) 및 소득세·지방소득세 자동 반영.`,
+    // ⚠️ 홈의 연봉별 표에서 ?salary=...&nonTaxable=... 형태로 들어오므로 쿼리가 붙은
+    //    URL이 별도 페이지로 색인되지 않도록 기본 주소를 canonical로 고정한다.
+    //    SITE_URL은 metadataBase를 통해 프로젝트 표준인 퓨니코드로 출력된다.
+    alternates: { canonical: `${SITE_URL}${PATH}` },
+  }, "/salary-calculator")
+}
 
 const RELATED = [
   {
@@ -66,8 +74,9 @@ const RELATED = [
 ]
 
 export default function Page() {
-  const webAppJsonLd = buildWebAppJsonLd()
-  const faqJsonLd = buildFaqJsonLd()
+  const basis = getServerPayrollBasis()
+  const webAppJsonLd = buildWebAppJsonLd(basis)
+  const faqJsonLd = buildFaqJsonLd(basis)
 
   return (
     <>
@@ -86,9 +95,10 @@ export default function Page() {
         <h1 className="text-3xl font-bold mb-4">연봉 실수령액 계산기</h1>
 
         <p className="text-gray-500 mb-6">
-          {TAX_YEAR_AS_OF_LABEL} · 4대보험 + 소득세 자동 계산
-          <span className="block text-sm">{LONG_TERM_CARE_BASIS_LABEL}</span>
+          <BasisLabelText /> · 4대보험 + 소득세 자동 계산
+          <span className="block text-sm"><LongTermCareBasisText /></span>
         </p>
+        <PayrollBasisExpiredNotice />
 
         <div className="mt-6">
           <Suspense fallback={<div className="card p-6 text-sm text-slate-500">계산기를 불러오는 중…</div>}>
@@ -97,7 +107,7 @@ export default function Page() {
         </div>
 
         <div className="mt-10">
-          <ContentSection />
+          <ByPayrollBasis nodes={renderByBasis((item) => <ContentSection basis={item} />)} />
         </div>
 
         <div className="mt-10">

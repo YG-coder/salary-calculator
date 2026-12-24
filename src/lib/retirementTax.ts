@@ -1,4 +1,4 @@
-import { RETIREMENT_BASIC_TAX_BRACKETS, RETIREMENT_TAX_YEAR } from './policy/retirementTax'
+import { RETIREMENT_BASIC_TAX_BRACKETS, RETIREMENT_TAX_YEARS, RETIREMENT_TAX_YEARS_LABEL } from './policy/retirementTax'
 
 export type RetirementProfile = '' | 'ordinary' | 'special'
 export type RetirementPayment = '' | 'cash' | 'irp' | 'other'
@@ -57,14 +57,14 @@ export function getRetirementTaxTenure(startDate: string, lastWorkingDate: strin
 const held = (reason: string): RetirementTaxResult => ({ status: 'held', reason })
 const min = (a: bigint, b: bigint) => a < b ? a : b
 
-/** 2026년 일반 단일 퇴직 예상액. 미지원/미입력은 금액 필드 없는 결과로 반환한다. */
+/** 2026·2027년 일반 단일 퇴직 예상액. 미지원/미입력은 금액 필드 없는 결과로 반환한다. */
 export function calculateRetirementTax(input: RetirementTaxInput): RetirementTaxResult {
   if (!input.profile) return held('대상 조건을 확인하고 선택해 주세요.')
   if (input.profile !== 'ordinary') return held('중간정산·합산·근속기간 조정·임원·비거주자 등 특례는 지원하지 않아 세금 계산을 보류합니다.')
   const tenure = getRetirementTaxTenure(input.startDate, input.lastWorkingDate)
   if (!tenure) return held('입사일과 마지막 근무일을 확인해 주세요.')
-  if (Number(input.lastWorkingDate.slice(0, 4)) !== RETIREMENT_TAX_YEAR) {
-    return held(`${RETIREMENT_TAX_YEAR}년 외 퇴직소득세 기준은 검증하지 않아 계산을 보류합니다.`)
+  if (!RETIREMENT_TAX_YEARS.includes(Number(input.lastWorkingDate.slice(0, 4)))) {
+    return held(`${RETIREMENT_TAX_YEARS_LABEL}년 외 퇴직소득세 기준은 검증하지 않아 계산을 보류합니다.`)
   }
   if (!Number.isSafeInteger(input.grossPay) || input.grossPay <= 0 || input.grossPay > Math.floor(Number.MAX_SAFE_INTEGER / 12)) {
     return held('세전 퇴직금이 계산 가능한 원 단위 금액인지 확인해 주세요.')

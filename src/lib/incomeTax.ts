@@ -24,6 +24,8 @@
 //
 // 출처: 소득세법 시행령 [별표 2] <개정 2026. 2. 27., 시행 2026. 3. 1.> /
 //       <개정 2024. 2. 29.> (국가법령정보센터 원문 대조 완료)
+// 2027년: 2026-12-24 현재 별표2를 바꾸는 시행령은 공포·입법예고되지 않았고, 현행 별표2에 만료일이 없어
+//       2027-01-01 이후 지급분에도 그대로 적용된다. 개정되면 시행일로 나눠 등록한다.
 //
 // 근로자 신청에 따른 80%/100%/120%를 지원하며 생략 시 100%입니다.
 // 남아있는 근사·미반영 요소:
@@ -32,7 +34,7 @@
 //     반영하지 않습니다 (간이세액표 자체가 원천징수 단계용 근사이기 때문).
 // ────────────────────────────────────────────────────────────
 
-import { TAX_YEAR_AS_OF, assertCalculationDate } from './policyYear'
+import { TAX_YEAR_AS_OF, assertWithholdingDate } from './policyYear'
 import { createFloor10Rate } from './rateMath'
 import {
   SIMPLIFIED_TAX_TABLE_2026,
@@ -195,7 +197,7 @@ export function calcSimplifiedWithholdingTax(
   input: SimplifiedWithholdingInput,
   asOfDate: Date = TAX_YEAR_AS_OF,
 ): number {
-  assertCalculationDate(asOfDate)
+  assertWithholdingDate(asOfDate)
   const percentage = input.withholdingPercentage === undefined
     ? DEFAULT_WITHHOLDING_PERCENTAGE
     : input.withholdingPercentage

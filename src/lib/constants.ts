@@ -1,10 +1,10 @@
 // src/lib/constants.ts
 // ────────────────────────────────────────────────────────────
-// 2026년 기준 보험료율 및 세율 상수
+// 보험료율 및 세율 상수 (2026년, 2027년 1~6월)
 // 정책 연도는 policyYear.ts, 요율·상하한은 이 파일, 간이세액표는 data/에서 갱신합니다.
 // ────────────────────────────────────────────────────────────
 
-import { SITE } from '@/lib/site'
+import { SITE } from './site'
 import { TAX_YEAR_AS_OF, getKoreanYear } from './policyYear'
 import { getMinimumHourlyWage } from './policy/annualRates'
 
@@ -44,8 +44,8 @@ export const RATES = {
   longTermCareIncome: LONG_TERM_CARE_INCOME_RATE,
 
   /**
-   * 고용보험 근로자 부담율
-   * 2026년: 0.9% (전년 동일)
+   * 고용보험 근로자 부담율 (2026년 0.9%).
+   * 계산은 기간별 자료(policy/employmentInsurance.ts)의 getEmploymentInsuranceRate(date)를 쓴다.
    */
   employment: 0.009,
 
@@ -225,6 +225,33 @@ export function getHealthPremiumLimits(date: Date = TAX_YEAR_AS_OF): HealthPremi
 
 /** 화면 안내용 TAX_YEAR_AS_OF의 보수월액보험료 상·하한. 계산 시 기준일은 getHealthPremiumLimits로 조회합니다. */
 export const HEALTH_PREMIUM_LIMITS = getHealthPremiumLimits(TAX_YEAR_AS_OF)
+
+export interface ApplicableHealthPremiumLimits extends HealthPremiumLimits {
+  /** 해당 월분에 대해 고시된 금액이면 true. false면 새 고시 전이라 직전 고시 금액을 표시·비교용으로만 쓴다. */
+  confirmed: boolean
+}
+
+/**
+ * 2027년 상·하한은 국민건강보험법 시행령 제32조에 따라 새로 고시될 예정이며 2026-12-24 현재 고시 전이다.
+ * 고시 전 기간에는 직전 고시를 confirmed: false로 돌려준다. 상·하한과 무관한 보수의 계산까지 멈추지 않게 하되,
+ * 상·하한에 닿는 보수는 isHealthPremiumLimitSensitive()로 골라 화면에서 금액을 보류한다.
+ * 새 고시를 HEALTH_PREMIUM_LIMIT_PERIODS에 추가하면 자동으로 confirmed가 된다.
+ */
+export function getApplicableHealthPremiumLimits(date: Date = TAX_YEAR_AS_OF): ApplicableHealthPremiumLimits {
+  const time = date.getTime()
+  if (healthPremiumLimitIntervals.some(period => time >= period.start && time < period.end)) {
+    return { ...getHealthPremiumLimits(date), confirmed: true }
+  }
+  const latest = healthPremiumLimitIntervals[healthPremiumLimitIntervals.length - 1]
+  if (!(time >= latest.end)) throw new RangeError('해당 기준일의 건강보험료 상·하한 데이터가 없습니다. 고시값을 갱신해 주세요.')
+  return { ...getHealthPremiumLimits(new Date(latest.start)), confirmed: false }
+}
+
+/** 새 고시로 금액이 달라질 수 있는 보수인지. 하한은 해마다 올랐으므로 직전 하한의 10% 위까지 함께 보류한다(법정값이 아닌 여유 폭). */
+export function isHealthPremiumLimitSensitive(uncappedEmployeeAmount: number, limits: ApplicableHealthPremiumLimits): boolean {
+  if (limits.confirmed) return false
+  return uncappedEmployeeAmount > limits.employeeMax || uncappedEmployeeAmount * 10 < limits.employeeMin * 11
+}
 
 // ── 소득세 누진세율 구간 [과세표준 상한, 세율, 누진공제액] ─────
 // ℹ️ 참고: 매월 원천징수 소득세 계산(src/lib/incomeTax.ts)은 이 브라켓을 직접

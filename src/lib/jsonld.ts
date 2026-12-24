@@ -5,19 +5,19 @@
  * - FAQPage 스키마: FAQ 섹션 SEO용
  * - 두 페이지(/, /salary-calculator)가 공유 → 중복 제거
  */
-import {
-  SITE_URL, OPERATOR_NAME, OPERATOR_EMAIL, TAX_YEAR, RATES, getPensionRateForYear,
-} from './constants'
+import { SITE_URL, OPERATOR_NAME, OPERATOR_EMAIL } from './constants'
+import { withParticle } from '@/lib/korean'
+import { getPolicyFigures } from './policyFigures'
+import { getPayrollBasis, type PayrollBasis } from './policyYear'
 
-const pensionRate = getPensionRateForYear(TAX_YEAR)
-
-export function buildWebAppJsonLd() {
+export function buildWebAppJsonLd(basis: PayrollBasis = getPayrollBasis('2026')) {
+  const figures = getPolicyFigures(basis)
   return {
     '@context': 'https://schema.org',
     '@type': 'WebApplication',
     name: '연봉 실수령액 계산기',
     url: `${SITE_URL}/salary-calculator`,
-    description: `연봉 입력만으로 4대보험과 소득세를 자동 계산하여 월·연 실수령액을 즉시 확인할 수 있는 무료 계산기 (${TAX_YEAR}년 기준)`,
+    description: `연봉 입력만으로 4대보험과 소득세를 자동 계산하여 월·연 실수령액을 즉시 확인할 수 있는 무료 계산기 (${figures.year}년 기준)`,
     applicationCategory: 'FinanceApplication',
     operatingSystem: 'Any',
     browserRequirements: 'Requires JavaScript',
@@ -30,7 +30,7 @@ export function buildWebAppJsonLd() {
     inLanguage: 'ko',
     featureList: [
       '연봉 실수령액 계산',
-      `4대보험 계산 (국민연금 ${(pensionRate * 100).toFixed(2)}%, 건강보험 ${(RATES.healthInsurance * 100).toFixed(3)}%, 장기요양, 고용보험 ${(RATES.employment * 100).toFixed(1)}%)`,
+      `4대보험 계산 (국민연금 ${figures.pensionRateLabel}, 건강보험 ${figures.healthRateLabel}, 장기요양, 고용보험 ${figures.employmentRateLabel})`,
       '소득세 및 지방소득세 계산',
       '부양가족 수에 따른 인적공제 반영',
       '월 비과세 금액 반영',
@@ -38,7 +38,8 @@ export function buildWebAppJsonLd() {
   }
 }
 
-export function buildFaqJsonLd() {
+export function buildFaqJsonLd(basis: PayrollBasis = getPayrollBasis('2026')) {
+  const figures = getPolicyFigures(basis)
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -53,10 +54,10 @@ export function buildFaqJsonLd() {
       },
       {
         '@type': 'Question',
-        name: `${TAX_YEAR}년 국민연금 요율은 얼마인가요?`,
+        name: `${figures.year}년 국민연금 요율은 얼마인가요?`,
         acceptedAnswer: {
           '@type': 'Answer',
-          text: `${TAX_YEAR}년 기준 국민연금 근로자 부담율은 ${(pensionRate * 100).toFixed(2)}%이며, ${TAX_YEAR}년 7~12월의 기준소득월액 상·하한 범위 내에서 계산됩니다.`,
+          text: `${figures.year}년 기준 국민연금 근로자 부담율은 ${figures.pensionRateLabel}이며, ${basis.label.replace(' 기준', '')}의 기준소득월액 상·하한 범위 내에서 계산됩니다.`,
         },
       },
       {
@@ -64,7 +65,7 @@ export function buildFaqJsonLd() {
         name: '건강보험료와 장기요양보험료는 어떻게 계산되나요?',
         acceptedAnswer: {
           '@type': 'Answer',
-          text: `건강보험 근로자 부담율은 ${(RATES.healthInsurance * 100).toFixed(3)}%, 장기요양보험료는 건강보험료의 약 ${(RATES.longTermCare * 100).toFixed(2)}%가 추가로 부과됩니다. 직장가입자 보수월액보험료에는 보건복지부 고시의 월 상·하한이 적용됩니다.`,
+          text: `건강보험 근로자 부담율은 ${figures.healthRateLabel}, 장기요양보험료는 건강보험료의 약 ${withParticle(figures.longTermCareRateLabel, '이/가')} 추가로 부과됩니다. 직장가입자 보수월액보험료에는 보건복지부 고시의 월 상·하한이 적용됩니다.`,
         },
       },
       {
@@ -88,7 +89,7 @@ export function buildFaqJsonLd() {
         name: '고용보험은 왜 공제되나요?',
         acceptedAnswer: {
           '@type': 'Answer',
-          text: `고용보험은 실직 시 실업급여, 육아휴직급여, 직업훈련 지원 등의 재원입니다. ${TAX_YEAR}년 기준 근로자 부담율은 월 과세 급여의 ${(RATES.employment * 100).toFixed(1)}%입니다.`,
+          text: `고용보험은 실직 시 실업급여, 육아휴직급여, 직업훈련 지원 등의 재원입니다. ${figures.year}년 기준 근로자 부담율은 월 과세 급여의 ${figures.employmentRateLabel}입니다.`,
         },
       },
       {

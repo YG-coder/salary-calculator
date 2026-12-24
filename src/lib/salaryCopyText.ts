@@ -7,7 +7,7 @@ import { SITE } from '@/lib/site'
  * 연봉 실수령액 계산기의 '결과 복사' 문구.
  * 계산에 실제로 쓴 입력과 그 결과만 받아서 만든다. 화면의 현재 입력칸을 읽거나 다시 계산하지 않는다.
  */
-export function buildSalaryCopyText(input: SalaryInput, result: SalaryResult, periodLabel: string): string {
+export function buildSalaryCopyText(input: SalaryInput, result: SalaryResult, periodLabel: string, basisNote?: string): string {
   const { breakdown } = result
   return [
     `연봉 실수령액 계산기 (${periodLabel})`,
@@ -32,6 +32,7 @@ export function buildSalaryCopyText(input: SalaryInput, result: SalaryResult, pe
     `지방소득세: ${formatKRW(breakdown.localTax)}`,
     `월 총 공제액: ${formatKRW(breakdown.totalDeduction)}`,
     '',
+    ...(basisNote ? [basisNote] : []),
     '입력한 조건으로 계산한 예상액이며, 실제 급여명세서나 연말정산 결과와 다를 수 있습니다.',
     `${SITE.displayUrl}${ROUTES.SALARY_CALCULATOR}`,
   ].join('\n')

@@ -15,6 +15,9 @@ import { validateNonTaxableInput } from '@/lib/nonTaxableInput'
 import { formatKRW } from '@/lib/salary'
 import { calculateReverseSalary, MAX_REVERSE_ANNUAL_SALARY, type ReverseSalaryResult } from '@/lib/reverseSalary'
 import ResultCard from './ResultCard'
+import { getPayrollBasis, type PayrollBasisId } from '@/lib/policyYear'
+import { usePayrollBasis } from '@/components/policy/PolicyPhase'
+import { HealthLimitHold, PayrollBasisPicker } from '@/components/policy/BasisPicker'
 
 function formatNumberInput(value: string) { return formatAmountInput(value) }
 
@@ -27,11 +30,12 @@ const MIN_TARGET = 500_000 // 월 50만원
 const MAX_TARGET = 24_000_000 // 월 2,400만원
 
 export default function ReverseCalculatorForm() {
+  const { basis, isAuto, outdated, setChosen } = usePayrollBasis()
   const [targetNet, setTargetNet] = useState('')
   const [nonTaxable, setNonTaxable] = useState('')
   const [dependents, setDependents] = useState('1')
   const [children, setChildren] = useState('0')
-  const calculationInputs = { targetNet, nonTaxable, dependents, children }
+  const calculationInputs = { targetNet, nonTaxable, dependents, children, basisId: basis.id }
   const { result: reverse, setResult: setReverse, isStale, submittedInput } =
     useCalculationResult<ReverseSalaryResult, typeof calculationInputs>(calculationInputs)
   const [hasCalculated, setHasCalculated] = useState(false)
@@ -59,10 +63,10 @@ export default function ReverseCalculatorForm() {
         nonTaxable: nonTaxableNum,
         dependents: Math.max(1, Number(dependents) || 1),
         childCount8to20: Math.min(Number(children) || 0, Math.max(0, (Number(dependents) || 1) - 1)),
-      }),
+      }, basis.asOf),
     )
     setHasCalculated(true)
-  }, [targetNum, nonTaxableNum, nonTaxable, dependents, children, setReverse])
+  }, [targetNum, nonTaxableNum, nonTaxable, dependents, children, basis, setReverse])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') handleCalculate()
@@ -73,15 +77,20 @@ export default function ReverseCalculatorForm() {
     setNonTaxable('')
     setDependents('1')
     setChildren('0')
+    setChosen(null)
     setReverse(null)
     setHasCalculated(false)
   }
+
+  const submittedBasis = getPayrollBasis((submittedInput?.basisId ?? basis.id) as PayrollBasisId)
 
   return (
     <div className="space-y-6">
       {/* 입력 카드 */}
       <div className="card p-6 space-y-5">
         <h2 className="text-base font-bold text-slate-800">목표 실수령액 입력</h2>
+
+        <PayrollBasisPicker basis={basis} isAuto={isAuto} outdated={outdated} onChoose={setChosen} />
 
         {/* 목표 월 실수령 */}
         <div>
@@ -210,9 +219,11 @@ export default function ReverseCalculatorForm() {
       </div>
 
       {/* 결과 */}
-      <CalculationNotice isStale={isStale} />
+      <CalculationNotice isStale={isStale} basisChanged={submittedInput !== null && submittedInput.basisId !== basis.id} />
 
-      {reverse && (
+      {reverse?.result.flags.healthLimitUnconfirmed && <HealthLimitHold year={submittedBasis.year} />}
+
+      {reverse && !reverse.result.flags.healthLimitUnconfirmed && (
         <div className="animate-slide-up space-y-4">
           {/* 필요 연봉 하이라이트 */}
           <div
@@ -263,6 +274,8 @@ export default function ReverseCalculatorForm() {
           <ResultCard
             result={reverse.result}
             annualSalary={reverse.requiredAnnualSalary}
+            basis={submittedBasis}
+            monthlyTaxable={Math.max(0, reverse.result.monthlyGross - parseNumberInput(submittedInput?.nonTaxable ?? ''))}
           />
 
           {/* 보너스: +100만원 시 실수령 증가액 (엔진 계산값) */}

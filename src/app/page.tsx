@@ -6,7 +6,9 @@ import { withPageMetadata } from "@/lib/metadata";
 
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { SITE_NAME, TAX_YEAR, LONG_TERM_CARE_BASIS_LABEL } from '@/lib/constants'
+import { SITE_NAME } from '@/lib/constants'
+import { ByPayrollBasis, PayrollBasisExpiredNotice, PendingEmploymentText, PolicyYearText } from '@/components/policy/PolicyPhase'
+import { getServerPolicyYear, renderByBasis } from '@/lib/serverPolicy'
 import {
   CALCULATORS,
   buildSalaryQuickRows,
@@ -17,6 +19,8 @@ import {
   HOME_GUIDES,
 } from '@/lib/homeData'
 import { ROUTES } from '@/lib/routes'
+import { getPolicyFigures } from '@/lib/policyFigures'
+import type { PayrollBasis } from '@/lib/policyYear'
 
 /** 히어로 아래 함께 노출할 대표 계산기 (실수령액 다음으로 많이 찾는 것) */
 const FEATURED_HREFS: string[] = [
@@ -33,16 +37,116 @@ function quickRowLabel(annualMan: number): string {
 }
 
 /** 정책 최근 검토일 — 조사 문서 갱신일과 맞춘다 */
-const POLICY_REVIEWED_AT = '2026년 8월 29일'
+const POLICY_REVIEWED_AT = '2026년 12월 24일'
 
-export const metadata: Metadata = withPageMetadata({
-  title: `${TAX_YEAR}년 연봉 실수령액 계산기 | ${SITE_NAME}`,
-  description: `연봉을 입력하면 4대보험과 소득세를 반영한 월 실수령액을 계산합니다. ${TAX_YEAR}년 기준 연봉별 실수령액 표와 퇴직금·연차수당·상여금·기업 총 인건비 계산기를 함께 제공합니다.`,
-}, "/")
+/** 제목·설명의 연도가 새해에 바뀌도록 한 시간마다 다시 만든다. 화면 본문은 브라우저에서 바로 바뀐다. */
+export const revalidate = 3600
+
+export function generateMetadata(): Metadata {
+  const year = getServerPolicyYear()
+  return withPageMetadata({
+    title: `${year}년 연봉 실수령액 계산기 | ${SITE_NAME}`,
+    description: `연봉을 입력하면 4대보험과 소득세를 반영한 월 실수령액을 계산합니다. ${year}년 기준 연봉별 실수령액 표와 퇴직금·연차수당·상여금·기업 총 인건비 계산기를 함께 제공합니다.`,
+  }, "/")
+}
+
+/** 적용 기준에 따라 숫자가 바뀌는 영역: 주요 기준과 연봉별 빠른 표 */
+function BasisSections({ basis }: { basis: PayrollBasis }) {
+  return (
+    <>
+        {/* ── 3. 주요 기준 ──────────────────────────── */}
+        <section className="mt-12">
+          <h2 className="text-xl font-black text-slate-900">{basis.year}년 주요 기준</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            급여 계산과 연봉별 표는 {basis.label}입니다. {basis.id === '2026' ? '하반기 국민연금 상·하한과 개정된 자녀공제를 적용합니다.' : '2027년 6월까지 적용되는 국민연금 상·하한과 자녀공제를 적용합니다.'} {getPolicyFigures(basis).longTermCareBasisLabel}입니다.
+          </p>
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {buildKeyFigures(basis.year).map((f) => (
+              <div key={f.label} className="card p-4">
+                <p className="text-xs text-slate-500">{f.label}</p>
+                <p className="mt-0.5 text-xl font-black text-slate-900 tabular-nums">{f.value}</p>
+                <p className="mt-1 text-[11px] text-slate-500 leading-relaxed">{f.note}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* ── 4. 연봉별 실수령액 빠른 표 ───────────────────── */}
+        {/* ⚠️ /salary/[amount] 페이지로 링크하지 않는다. sitemap 제외 취지를 우회하게 된다. */}
+        <section className="mt-12">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-xl font-black text-slate-900">연봉별 예상 월 실수령액</h2>
+            <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">
+              {basis.year}년 기준
+            </span>
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+              예상값
+            </span>
+          </div>
+          <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+            {HOME_SALARY_ASSUMPTION_TEXT}
+          </p>
+          <div className="mt-4 card p-0 overflow-x-auto" tabIndex={0}>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b bg-slate-50 text-left text-slate-500">
+                  <th className="py-3 px-3 sm:px-4 font-medium whitespace-nowrap">연봉</th>
+                  <th className="py-3 px-3 sm:px-4 font-medium text-right whitespace-nowrap">월 세전 (원)</th>
+                  {/* ⚠️ 모바일에서는 연봉·월세전·실수령액 3열만 보인다.
+                      가장 중요한 실수령액이 화면 밖으로 밀리면 안 된다. */}
+                  <th className="hidden sm:table-cell py-3 px-4 font-medium text-right whitespace-nowrap">월 공제 (원)</th>
+                  <th className="py-3 px-3 sm:px-4 font-medium text-right whitespace-nowrap">월 실수령액 (원)</th>
+                  <th className="hidden sm:table-cell py-3 px-4 font-medium text-right whitespace-nowrap">실수령률</th>
+                </tr>
+              </thead>
+              <tbody>
+                {buildSalaryQuickRows(basis.asOf).map((r) => (
+                  <tr key={r.annualMan} className="border-b last:border-0 hover:bg-brand-50/40 transition-colors">
+                    <td className="py-0 px-0 font-semibold text-slate-800">
+                      {/* ⚠️ /salary/[amount] 가 아니라 계산기로 보낸다. 표의 전제를 함께 넘겨
+                          홈에서 본 숫자와 계산기 결과가 일치하게 한다. */}
+                      <Link href={buildQuickRowHref(r.annualSalary)}
+                        aria-label={`연봉 ${quickRowLabel(r.annualMan)}으로 실수령액 계산하기`}
+                        className="block py-3 px-3 sm:px-4 whitespace-nowrap hover:text-brand-700">
+                        {quickRowLabel(r.annualMan)}
+                      </Link>
+                    </td>
+                    <td className="py-3 px-3 sm:px-4 text-right tabular-nums text-slate-600 whitespace-nowrap">
+                      {r.monthlyGross.toLocaleString('ko-KR')}
+                    </td>
+                    <td className="hidden sm:table-cell py-3 px-4 text-right tabular-nums text-slate-500 whitespace-nowrap">
+                      −{r.monthlyDeduction.toLocaleString('ko-KR')}
+                    </td>
+                    <td className="py-3 px-3 sm:px-4 text-right tabular-nums font-bold text-brand-700 whitespace-nowrap">
+                      {r.monthlyNet.toLocaleString('ko-KR')}
+                    </td>
+                    <td className="hidden sm:table-cell py-3 px-4 text-right tabular-nums text-slate-500 whitespace-nowrap">
+                      {(r.netRate * 100).toFixed(1)}%
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-[11px] text-slate-500">
+            연봉을 누르면 위 조건이 채워진 상태로 계산기가 열립니다.
+            <span className="sm:hidden"> 월 공제액과 실수령률은 넓은 화면에서 함께 표시됩니다.</span>
+            <span className="block empty:hidden"><PendingEmploymentText /></span>
+          </p>
+          <Link href="/salary-calculator"
+            className="mt-3 inline-flex rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-800 transition-colors">
+            내 연봉으로 계산하기 →
+          </Link>
+          <Link href={ROUTES.SALARY_TABLE}
+            className="mt-3 ml-0 sm:ml-3 inline-flex rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:border-brand-300 hover:text-brand-800 transition-colors">
+            연봉 실수령액 표 전체 보기
+          </Link>
+        </section>
+    </>
+  )
+}
 
 export default function Home() {
-  const quickRows = buildSalaryQuickRows()
-  const keyFigures = buildKeyFigures()
   const featured = CALCULATORS.filter((c) => FEATURED_HREFS.includes(c.href))
 
   return (
@@ -50,10 +154,10 @@ export default function Home() {
       {/* ── 1. 히어로 ─────────────────────────────────────── */}
       <section className="mb-10">
         <span className="inline-block rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700">
-          {TAX_YEAR}년 적용 기준
+          <PolicyYearText />년 적용 기준
         </span>
         <h1 className="mt-3 text-3xl sm:text-4xl font-black text-slate-900 leading-tight">
-          {TAX_YEAR}년 연봉,<br className="sm:hidden" /> 월 실수령액까지 한 번에
+          <PolicyYearText />년 연봉,<br className="sm:hidden" /> 월 실수령액까지 한 번에
         </h1>
         <p className="mt-3 text-slate-600 text-base sm:text-lg leading-relaxed">
           4대보험과 소득세를 반영한 예상 월급을 확인하고,<br className="hidden sm:block" />
@@ -87,7 +191,7 @@ export default function Home() {
           <span>✓ 4대보험 자동 계산</span>
           <span>✓ 소득세·지방소득세 포함</span>
           <span>✓ 부양가족 공제 반영</span>
-          <span>✓ {TAX_YEAR}년 최신 요율</span>
+          <span>✓ <PolicyYearText />년 최신 요율</span>
         </div>
       </Link>
 
@@ -104,93 +208,8 @@ export default function Home() {
         ))}
       </div>
 
-      {/* ── 3. 2026년 주요 기준 ──────────────────────────── */}
-      <section className="mt-12">
-        <h2 className="text-xl font-black text-slate-900">{TAX_YEAR}년 주요 기준</h2>
-        <p className="mt-1 text-sm text-slate-500">
-          급여 계산과 연봉별 표는 {TAX_YEAR}년 7~12월 기준입니다. 하반기 국민연금 상·하한과 개정된 자녀공제를 적용합니다. {LONG_TERM_CARE_BASIS_LABEL}입니다.
-        </p>
-        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {keyFigures.map((f) => (
-            <div key={f.label} className="card p-4">
-              <p className="text-xs text-slate-500">{f.label}</p>
-              <p className="mt-0.5 text-xl font-black text-slate-900 tabular-nums">{f.value}</p>
-              <p className="mt-1 text-[11px] text-slate-500 leading-relaxed">{f.note}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ── 4. 연봉별 실수령액 빠른 표 ───────────────────── */}
-      {/* ⚠️ /salary/[amount] 페이지로 링크하지 않는다. sitemap 제외 취지를 우회하게 된다. */}
-      <section className="mt-12">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-xl font-black text-slate-900">연봉별 예상 월 실수령액</h2>
-          <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">
-            {TAX_YEAR}년 기준
-          </span>
-          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
-            예상값
-          </span>
-        </div>
-        <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-          {HOME_SALARY_ASSUMPTION_TEXT}
-        </p>
-        <div className="mt-4 card p-0 overflow-x-auto" tabIndex={0}>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b bg-slate-50 text-left text-slate-500">
-                <th className="py-3 px-3 sm:px-4 font-medium whitespace-nowrap">연봉</th>
-                <th className="py-3 px-3 sm:px-4 font-medium text-right whitespace-nowrap">월 세전 (원)</th>
-                {/* ⚠️ 모바일에서는 연봉·월세전·실수령액 3열만 보인다.
-                    가장 중요한 실수령액이 화면 밖으로 밀리면 안 된다. */}
-                <th className="hidden sm:table-cell py-3 px-4 font-medium text-right whitespace-nowrap">월 공제 (원)</th>
-                <th className="py-3 px-3 sm:px-4 font-medium text-right whitespace-nowrap">월 실수령액 (원)</th>
-                <th className="hidden sm:table-cell py-3 px-4 font-medium text-right whitespace-nowrap">실수령률</th>
-              </tr>
-            </thead>
-            <tbody>
-              {quickRows.map((r) => (
-                <tr key={r.annualMan} className="border-b last:border-0 hover:bg-brand-50/40 transition-colors">
-                  <td className="py-0 px-0 font-semibold text-slate-800">
-                    {/* ⚠️ /salary/[amount] 가 아니라 계산기로 보낸다. 표의 전제를 함께 넘겨
-                        홈에서 본 숫자와 계산기 결과가 일치하게 한다. */}
-                    <Link href={buildQuickRowHref(r.annualSalary)}
-                      aria-label={`연봉 ${quickRowLabel(r.annualMan)}으로 실수령액 계산하기`}
-                      className="block py-3 px-3 sm:px-4 whitespace-nowrap hover:text-brand-700">
-                      {quickRowLabel(r.annualMan)}
-                    </Link>
-                  </td>
-                  <td className="py-3 px-3 sm:px-4 text-right tabular-nums text-slate-600 whitespace-nowrap">
-                    {r.monthlyGross.toLocaleString('ko-KR')}
-                  </td>
-                  <td className="hidden sm:table-cell py-3 px-4 text-right tabular-nums text-slate-500 whitespace-nowrap">
-                    −{r.monthlyDeduction.toLocaleString('ko-KR')}
-                  </td>
-                  <td className="py-3 px-3 sm:px-4 text-right tabular-nums font-bold text-brand-700 whitespace-nowrap">
-                    {r.monthlyNet.toLocaleString('ko-KR')}
-                  </td>
-                  <td className="hidden sm:table-cell py-3 px-4 text-right tabular-nums text-slate-500 whitespace-nowrap">
-                    {(r.netRate * 100).toFixed(1)}%
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="mt-2 text-[11px] text-slate-500">
-          연봉을 누르면 위 조건이 채워진 상태로 계산기가 열립니다.
-          <span className="sm:hidden"> 월 공제액과 실수령률은 넓은 화면에서 함께 표시됩니다.</span>
-        </p>
-        <Link href="/salary-calculator"
-          className="mt-3 inline-flex rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-800 transition-colors">
-          내 연봉으로 계산하기 →
-        </Link>
-        <Link href={ROUTES.SALARY_TABLE}
-          className="mt-3 ml-0 sm:ml-3 inline-flex rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:border-brand-300 hover:text-brand-800 transition-colors">
-          연봉 실수령액 표 전체 보기
-        </Link>
-      </section>
+      <PayrollBasisExpiredNotice />
+      <ByPayrollBasis nodes={renderByBasis((basis) => <BasisSections basis={basis} />)} />
 
       {/* ── 5. 상황별 계산기 ─────────────────────────────── */}
       <section className="mt-12">
@@ -259,7 +278,7 @@ export default function Home() {
           <div>
             <dt className="font-semibold text-slate-700">적용 연도</dt>
             <dd className="text-slate-600">
-              {TAX_YEAR}년 고시 요율과 근로소득 간이세액표를 적용합니다.
+              <PolicyYearText />년 고시 요율과 근로소득 간이세액표를 적용합니다.
               국민연금 보험료율은 국민연금법 부칙의 연도별 스케줄에 따라 자동으로 전환됩니다.
             </dd>
           </div>

@@ -5,13 +5,16 @@
 // 근거와 조사 과정은 docs/employer-cost-policy.md 를 참조하세요.
 // ────────────────────────────────────────────────────────────
 
+import { TAX_YEAR_AS_OF } from '../policyYear'
+import { getEmploymentInsuranceRate } from './employmentInsurance'
+
 export const EMPLOYER_COST_POLICY_META = {
   basis:
     '국민연금법 제88조③ · 국민건강보험법 제76조① · ' +
     '고용보험 및 산업재해보상보험의 보험료징수 등에 관한 법률 제13조·제14조',
-  asOf: '2026-08-29',
+  asOf: '2026-12-24T00:00:00+09:00',
   /** 고용보험료율은 대통령령으로 매년 바뀔 수 있다 (보험료징수법 제14조①) */
-  reviewAt: '2027-01-01',
+  reviewAt: '2027-02-01',
   reviewTrigger: '고용보험료율 대통령령 개정 또는 산재보험료율 고용노동부령 고시 변경 시',
   reference: 'docs/employer-cost-policy.md',
 } as const
@@ -21,7 +24,7 @@ export const EMPLOYER_COST_POLICY_META = {
  *
  * 보험료징수법 제13조 제4항에 따라 사업주 고용보험료는
  *   ① 고용안정·직업능력개발사업 보험료율 (사업주 전액)
- *   ② 실업급여 보험료율의 1/2 (0.9%)
+ *   ② 실업급여 보험료율의 1/2 (현행 0.9%, policy/employmentInsurance.ts)
  * 를 합한 값이다. ①이 사업장 규모에 따라 달라져 아래 4단계가 생긴다.
  *
  * ⚠️ 이 값은 4대보험 계산기와 기업 총 인건비 계산기가 함께 쓴다.
@@ -36,12 +39,25 @@ export interface EmployerEmploymentRateOption {
   rateLabel: string
 }
 
-export const EMPLOYER_EMPLOYMENT_RATES: readonly EmployerEmploymentRateOption[] = [
-  { rate: 0.0115, label: '150인 미만', rateLabel: '1.15%' },
-  { rate: 0.0135, label: '150인 이상 우선지원대상', rateLabel: '1.35%' },
-  { rate: 0.0155, label: '150~999인', rateLabel: '1.55%' },
-  { rate: 0.0175, label: '1,000인 이상·국가/지자체', rateLabel: '1.75%' },
+/** 고용안정·직업능력개발사업 보험료율(만분율). 고용산재보험료징수법 시행령 제12조 제1항 제1호, 만료일 없는 현행 규정. */
+const EMPLOYMENT_STABILITY_RATES = [
+  { per10000: 25, label: '150인 미만' },
+  { per10000: 45, label: '150인 이상 우선지원대상' },
+  { per10000: 65, label: '150~999인' },
+  { per10000: 85, label: '1,000인 이상·국가/지자체' },
 ] as const
+
+/** 기준일의 사업주 고용보험료율 목록. 실업급여 1/2은 근로자와 같은 기간별 자료를 쓴다. */
+export function getEmployerEmploymentRates(date: Date = TAX_YEAR_AS_OF): readonly EmployerEmploymentRateOption[] {
+  const halfPer10000 = Math.round(getEmploymentInsuranceRate(date) * 10_000)
+  return EMPLOYMENT_STABILITY_RATES.map(({ per10000, label }) => {
+    const total = per10000 + halfPer10000
+    return { rate: total / 10_000, label, rateLabel: `${(total / 100).toFixed(2)}%` }
+  })
+}
+
+/** 2026년 기본값. 화면은 getEmployerEmploymentRates(기준일)을 쓴다. */
+export const EMPLOYER_EMPLOYMENT_RATES: readonly EmployerEmploymentRateOption[] = getEmployerEmploymentRates()
 
 /** 기본값 — 가장 흔한 사업장 규모 */
 export const DEFAULT_EMPLOYER_EMPLOYMENT_RATE = EMPLOYER_EMPLOYMENT_RATES[0].rate

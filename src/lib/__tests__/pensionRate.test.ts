@@ -48,8 +48,10 @@ describe('공통 급여 엔진의 국민연금 요율 적용', () => {
     expect(calculateSalary(input, at(2026)).breakdown.nationalPension).toBe(142_500)
   })
 
-  it('다음 해 보험·세금 자료가 준비되지 않으면 혼합 계산하지 않는다', () => {
-    expect(() => calculateSalary(input, at(2027))).toThrow('2026년 정책 데이터')
+  // 2026-12-24 변경: 2027년 1~6월 자료를 등록해 5%로 계산한다. 자료가 없는 2028년은 계속 거부한다.
+  it('2027년은 5%로 계산하고, 보험·세금 자료가 준비되지 않은 해는 혼합 계산하지 않는다', () => {
+    expect(calculateSalary(input, new Date('2027-01-01T00:00:00+09:00')).breakdown.nationalPension).toBe(150_000)
+    expect(() => calculateSalary(input, at(2028))).toThrow('정책 데이터로만 계산')
   })
 
   it('사회보험 계산기의 근로자·사용자 부담에 같은 연도별 요율을 적용한다', () => {

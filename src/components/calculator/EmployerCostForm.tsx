@@ -15,12 +15,15 @@ import { validateNonTaxableInput } from '@/lib/nonTaxableInput'
 import { percentageToRate } from '@/lib/rateMath'
 import { calculateEmployerCost, type EmployerCostResult } from '@/lib/employerCost'
 import {
-  EMPLOYER_EMPLOYMENT_RATES,
-  DEFAULT_EMPLOYER_EMPLOYMENT_RATE,
+  getEmployerEmploymentRates,
   sanitizeIndustrialAccidentRateInput,
   parseIndustrialAccidentRatePercent,
 } from '@/lib/policy/socialInsurance'
 import { formatKRW } from '@/lib/salary'
+import { getPayrollBasis, type PayrollBasisId } from '@/lib/policyYear'
+import { getPolicyFigures } from '@/lib/policyFigures'
+import { usePayrollBasis } from '@/components/policy/PolicyPhase'
+import { AppliedBasisNotice, HealthLimitHold, PayrollBasisPicker } from '@/components/policy/BasisPicker'
 
 const MAX_SALARY = 10_000_000_000
 const MAX_NON_TAXABLE = 100_000_000
@@ -32,14 +35,15 @@ function formatRate(r: number | null, digits = 1) {
 }
 
 export default function EmployerCostForm() {
+  const { basis, isAuto, outdated, setChosen } = usePayrollBasis()
   const [annualSalary, setAnnualSalary] = useState('')
   const [nonTaxable, setNonTaxable] = useState('')
   const [dependents, setDependents] = useState('1')
   const [children, setChildren] = useState('0')
-  const [employmentRate, setEmploymentRate] = useState(String(DEFAULT_EMPLOYER_EMPLOYMENT_RATE))
+  const [employmentRate, setEmploymentRate] = useState('0')
   const [industrialRate, setIndustrialRate] = useState('')
-  const calculationInputs = { annualSalary, nonTaxable, dependents, children, employmentRate, industrialRate }
-  const { result, setResult, isStale } =
+  const calculationInputs = { annualSalary, nonTaxable, dependents, children, employmentRate, industrialRate, basisId: basis.id }
+  const { result, setResult, isStale, submittedInput } =
     useCalculationResult<EmployerCostResult, typeof calculationInputs>(calculationInputs)
 
   const salaryNum = parseAmount(annualSalary, MAX_SALARY)
@@ -59,16 +63,21 @@ export default function EmployerCostForm() {
         nonTaxable: parseAmount(nonTaxable, MAX_NON_TAXABLE),
         dependents: dep,
         childCount8to20: Math.min(Number(children) || 0, Math.max(0, dep - 1)),
-        employerEmploymentRate: Number(employmentRate) || DEFAULT_EMPLOYER_EMPLOYMENT_RATE,
+        employerEmploymentRate: getEmployerEmploymentRates(basis.asOf)[Number(employmentRate)].rate,
         industrialAccidentRate: percentageToRate(rp),
-      }),
+      }, basis.asOf),
     )
-  }, [annualSalary, nonTaxable, dependents, children, employmentRate, industrialRate, setResult])
+  }, [annualSalary, nonTaxable, dependents, children, employmentRate, industrialRate, basis, setResult])
+
+  const employerRates = getEmployerEmploymentRates(basis.asOf)
+  const submittedBasis = getPayrollBasis((submittedInput?.basisId ?? basis.id) as PayrollBasisId)
 
   return (
     <div className="space-y-6">
       <div className="card p-6 space-y-5">
         <h2 className="text-base font-bold text-slate-800">인건비 정보 입력</h2>
+
+        <PayrollBasisPicker basis={basis} isAuto={isAuto} outdated={outdated} onChoose={setChosen} />
 
         <div>
           <label htmlFor="annualSalary" className="label">계약 연봉 <span className="text-red-400">*</span></label>
@@ -106,12 +115,12 @@ export default function EmployerCostForm() {
           <select id="employmentRate" value={employmentRate}
             onChange={(e) => { setEmploymentRate(e.target.value) }}
             className="input-field">
-            {EMPLOYER_EMPLOYMENT_RATES.map((o) => (
-              <option key={o.rate} value={o.rate}>{o.label} · {o.rateLabel}</option>
+            {employerRates.map((o, index) => (
+              <option key={o.label} value={index}>{o.label} · {o.rateLabel}</option>
             ))}
           </select>
           <p className="hint">
-            실업급여 사업주 부담분 0.9%와 고용안정·직업능력개발사업 요율을 합한 값입니다.
+            실업급여 사업주 부담분 {withParticle(getPolicyFigures(basis).employmentRateLabel, '과/와')} 고용안정·직업능력개발사업 요율을 합한 값입니다.
             고용안정·직업능력개발분은 사업주가 전액 부담합니다
           </p>
         </div>
@@ -187,9 +196,17 @@ export default function EmployerCostForm() {
         )}
       </div>
 
-      <CalculationNotice isStale={isStale} />
+      <CalculationNotice isStale={isStale} basisChanged={submittedInput !== null && submittedInput.basisId !== basis.id} />
 
-      {result && <EmployerCostResultView r={result} />}
+      {result?.healthLimitUnconfirmed && <HealthLimitHold year={submittedBasis.year} />}
+
+      {result && !result.healthLimitUnconfirmed && (
+        <>
+          <EmployerCostResultView r={result} />
+          <AppliedBasisNotice label={`${submittedBasis.label} · ${getPolicyFigures(submittedBasis).longTermCareBasisLabel}`} asOf={submittedBasis.asOf} payer="both"
+            monthlyTaxable={result.monthlyGross - parseAmount(submittedInput?.nonTaxable ?? '', MAX_NON_TAXABLE)} />
+        </>
+      )}
     </div>
   )
 }

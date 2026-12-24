@@ -117,14 +117,16 @@ describe('세법상 달력 근속기간과 정책 연도', () => {
     expect(getRetirementDate(base.lastWorkingDate)).toBe('2027-01-01')
     expect(calculated().serviceYears).toBe(10)
     expect(() => assertRetirementTaxPolicyYear(TAX_YEAR)).not.toThrow()
-    for (const year of [2025, 2027, NaN]) expect(() => assertRetirementTaxPolicyYear(year)).toThrow('퇴직소득세 정책')
+    // 2026-12-24 변경: 2027년 시행 소득세법(법률 제22151호) 제48조·제55조가 같음을 확인해 2027년을 지원한다.
+    expect(() => assertRetirementTaxPolicyYear(2027)).not.toThrow()
+    for (const year of [2025, 2028, NaN]) expect(() => assertRetirementTaxPolicyYear(year)).toThrow('퇴직소득세 정책')
   })
 })
 
 describe('보류는 금액 없이 이유만 반환', () => {
   const cases: Partial<RetirementTaxInput>[] = [
     {profile:''}, {profile:'special'}, {payment:''}, {payment:'other'},
-    {payment:'irp',nonTaxablePay:1}, {lastWorkingDate:'2027-01-01'}, {lastWorkingDate:'2025-12-31'},
+    {payment:'irp',nonTaxablePay:1}, {lastWorkingDate:'2028-01-01'}, {lastWorkingDate:'2025-12-31'},
     {lastWorkingDate:''}, {lastWorkingDate:'2026-02-29'}, {startDate:'2027-01-01'},
     {startDate:'2024-02-30'}, {startDate:'invalid'}, {startDate:''},
     ...[NaN,Infinity,-1,0,1.5,Number.MAX_SAFE_INTEGER].map(grossPay => ({grossPay})),

@@ -60,6 +60,8 @@ export interface SalaryFlags {
   healthInsuranceCapped: boolean
   /** 요율대로 계산한 건강보험료가 보수월액보험료 월 하한(근로자 부담분)에 못 미쳐 하한으로 올림 */
   healthInsuranceFloored: boolean
+  /** 건강보험 상·하한 새 고시 전이라 금액이 달라질 수 있음(2027년). 화면은 금액을 보류한다. */
+  healthLimitUnconfirmed: boolean
 }
 
 export interface SalaryResult {
@@ -103,7 +105,7 @@ export function calculateSalary(input: SalaryInput, asOfDate: Date = TAX_YEAR_AS
   const longTermCare = calculateLongTermCare(healthInsurance, asOfDate)
 
   // ── 고용보험 ─────────────────────────────────────────────
-  const employment = calculateEmployeeEmploymentInsurance(monthlyTaxable)
+  const employment = calculateEmployeeEmploymentInsurance(monthlyTaxable, asOfDate)
 
   // ── 소득세 (근로소득 간이세액표 기준, src/lib/incomeTax.ts) ───
   // asOfDate를 그대로 전달해 자녀세액공제 신/구 금액을 2026.3.1 기준으로 분기합니다.
@@ -147,6 +149,7 @@ export function calculateSalary(input: SalaryInput, asOfDate: Date = TAX_YEAR_AS
       usedHighIncomeTaxFormula: isHighIncomeMonthly(monthlyTaxable),
       healthInsuranceCapped: health.capped,
       healthInsuranceFloored: health.floored,
+      healthLimitUnconfirmed: health.limitUnconfirmed,
     },
   }
 }

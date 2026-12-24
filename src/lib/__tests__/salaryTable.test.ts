@@ -5,7 +5,7 @@
 // ③ 화면: 상세 링크, 조건 문구, 표 머리글, 내부 식별자 미노출
 // ④ 사이트맵·진입 링크·공유 메타데이터
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
@@ -19,11 +19,12 @@ import {
   buildSalaryPageData,
   isValidSalaryMan,
 } from '../salaryPageData'
+import { getPayrollBasis, type PolicyPhase } from '../policyYear'
 import { calculateSalary } from '../salary'
 import { REFERENCE_ROUTES, ROUTES } from '../routes'
 import { SITE } from '../site'
 import sitemap from '@/app/sitemap'
-import Page, { metadata } from '@/app/salary-table/page'
+import Page, { generateMetadata } from '@/app/salary-table/page'
 import { identifiers, uiHarness, visibleCopy } from '../uiHarness.test-support'
 
 const rows = buildSalaryTableRows()
@@ -97,7 +98,13 @@ describe('손으로 계산한 독립 기대값 (2026년 7~12월 기준)', () => 
 })
 
 describe('화면', () => {
-  const html = uiHarness(Page).html()
+  // 2026-12-24 변경: 페이지가 만들어지는 날짜에 따라 표의 기준이 달라지므로 날짜를 고정한다.
+  const renderAt = (now: string, phase: PolicyPhase) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(now))
+    try { return uiHarness(Page, { phase }).html() } finally { vi.useRealTimers() }
+  }
+  const html = renderAt('2026-12-31T23:59:59+09:00', '2026')
   const copy = visibleCopy(html)
 
   it('모든 연봉이 상세 페이지 링크와 금액으로 표시된다', () => {
@@ -109,6 +116,20 @@ describe('화면', () => {
       expect(copy).toContain(row.monthlyDeduction.toLocaleString('ko-KR'))
     }
     expect([...html.matchAll(/href="\/salary\/\d+"/g)]).toHaveLength(rows.length)
+  })
+
+  it.each([
+    ['12월에 만든 페이지를 새해에 연 경우', '2026-12-24T00:00:00+09:00'],
+    ['새해에 만든 페이지', '2027-01-01T00:00:00+09:00'],
+  ])('%s: 27개 연봉이 모두 2027년 금액이다', (_name, builtAt) => {
+    const january = visibleCopy(renderAt(builtAt, '2027H1'))
+    for (const row of buildSalaryTableRows(getPayrollBasis('2027H1').asOf)) {
+      expect(january).toContain(row.monthlyNet.toLocaleString('ko-KR'))
+      expect(january).toContain(row.monthlyDeduction.toLocaleString('ko-KR'))
+    }
+    // 손계산: 연봉 5,000만원 = 4,166,666 − (208,300 + 149,790 + 20,820 + 37,490 + 217,320 + 21,730)
+    expect(january).toContain('3,511,216')
+    expect(january).not.toContain('3,522,776')
   })
 
   it('표 제목·열 머리글·행 머리글을 제공한다', () => {
@@ -152,6 +173,13 @@ describe('사이트맵·진입 경로·공유 메타데이터', () => {
   it('canonical·공유 주소가 기준 주소이고 공유 이미지와 큰 카드가 있다', () => {
     const expected = `${SITE.url}${ROUTES.SALARY_TABLE}`
     // 사이트명은 공통 layout의 title template에서 한 번만 붙인다.
+    // 2026-12-24 변경: 제목 연도가 새해에 바뀌도록 생성 시점에 만든다.
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2027-01-01T00:00:00+09:00'))
+    expect(generateMetadata().title).toBe('2027년 연봉 실수령액 표')
+    vi.setSystemTime(new Date('2026-12-31T23:59:59+09:00'))
+    const metadata = generateMetadata()
+    vi.useRealTimers()
     expect(metadata.title).toBe('2026년 연봉 실수령액 표')
     expect(/^[\x00-\x7f]+$/.test(expected)).toBe(true)
     expect(metadata.alternates?.canonical).toBe(expected)

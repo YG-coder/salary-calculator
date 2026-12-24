@@ -13,27 +13,35 @@ import EmployerCostForm from '@/components/calculator/EmployerCostForm'
 import GuideSection from '@/components/calculator/GuideSection'
 import FaqAccordion from '@/components/calculator/FaqAccordion'
 import RelatedCalculators from '@/components/calculator/RelatedCalculators'
-import { SITE_URL, SITE_NAME, TAX_YEAR, TAX_YEAR_AS_OF_LABEL, LONG_TERM_CARE_BASIS_LABEL } from '@/lib/constants'
+import { SITE_URL, SITE_NAME } from '@/lib/constants'
+import { BasisLabelText, LongTermCareBasisText, PolicyYearText, PayrollBasisExpiredNotice } from '@/components/policy/PolicyPhase'
+import { getServerPolicyYear } from '@/lib/serverPolicy'
 
 const PATH = '/employer-cost-calculator'
 
-export const metadata: Metadata = withPageMetadata({
-  title: `기업 총 인건비 계산기 ${TAX_YEAR} | 연봉 외 사업주 부담 4대보험`,
-  description: `연봉 외에 회사가 추가로 부담하는 4대보험을 계산합니다. 국민연금·건강보험·장기요양·고용보험 사업주 부담분과 산재보험을 항목별로 나누고, 근로자 실수령액과 총 인건비를 분리해 보여줍니다.`,
-  alternates: { canonical: `${SITE_URL}${PATH}` },
-  openGraph: {
-    type: 'website', locale: 'ko_KR', url: `${SITE_URL}${PATH}`, siteName: SITE_NAME,
-    title: `기업 총 인건비 계산기 ${TAX_YEAR}`,
-    description: '연봉 외에 회사가 추가로 부담하는 4대보험을 계산합니다.',
-    images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: SITE_NAME }],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: `기업 총 인건비 계산기 ${TAX_YEAR}`,
-    description: '연봉 외에 회사가 추가로 부담하는 4대보험을 계산합니다.',
-    images: [`${SITE_URL}/og-image.png`],
-  },
-}, "/employer-cost-calculator")
+/** 제목·설명의 연도가 새해에 바뀌도록 한 시간마다 다시 만든다. 화면 본문은 브라우저에서 바로 바뀐다. */
+export const revalidate = 3600
+
+export function generateMetadata(): Metadata {
+  const year = getServerPolicyYear()
+  return withPageMetadata({
+    title: `기업 총 인건비 계산기 ${year} | 연봉 외 사업주 부담 4대보험`,
+    description: `연봉 외에 회사가 추가로 부담하는 4대보험을 계산합니다. 국민연금·건강보험·장기요양·고용보험 사업주 부담분과 산재보험을 항목별로 나누고, 근로자 실수령액과 총 인건비를 분리해 보여줍니다.`,
+    alternates: { canonical: `${SITE_URL}${PATH}` },
+    openGraph: {
+      type: 'website', locale: 'ko_KR', url: `${SITE_URL}${PATH}`, siteName: SITE_NAME,
+      title: `기업 총 인건비 계산기 ${year}`,
+      description: '연봉 외에 회사가 추가로 부담하는 4대보험을 계산합니다.',
+      images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: SITE_NAME }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `기업 총 인건비 계산기 ${year}`,
+      description: '연봉 외에 회사가 추가로 부담하는 4대보험을 계산합니다.',
+      images: [`${SITE_URL}/og-image.png`],
+    },
+  }, "/employer-cost-calculator")
+}
 
 const RELATED = [
   { href: '/social-insurance-calculator', emoji: '🏥', label: '4대보험 계산기', description: '4대보험 항목별 상세 계산' },
@@ -47,9 +55,10 @@ export default function Page() {
     <main className="flex-1 max-w-3xl mx-auto px-4 py-10">
       <h1 className="text-3xl font-bold mb-2">기업 총 인건비 계산기</h1>
       <p className="text-gray-500 mb-6">
-        {TAX_YEAR_AS_OF_LABEL} · 연봉 외에 회사가 추가로 부담하는 금액
-        <span className="block text-sm">{LONG_TERM_CARE_BASIS_LABEL}</span>
+        <BasisLabelText /> · 연봉 외에 회사가 추가로 부담하는 금액
+        <span className="block text-sm"><LongTermCareBasisText /></span>
       </p>
+      <PayrollBasisExpiredNotice />
 
       <div className="mt-6">
         <EmployerCostForm />
@@ -152,7 +161,7 @@ export default function Page() {
           ]}
           disclaimer={
             <>
-              본 계산기는 {TAX_YEAR}년 기준 법정 4대보험 사업주 부담분의 예상값입니다.
+              본 계산기는 <PolicyYearText />년 기준 법정 4대보험 사업주 부담분의 예상값입니다.
               실제 부담액은 사업장 규모, 산재보험료율, 보험료 지원 여부에 따라 달라집니다.
               퇴직급여와 복리후생비는 포함되어 있지 않습니다.
             </>

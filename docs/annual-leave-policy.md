@@ -165,3 +165,7 @@
 - [고용노동부 — 연차유급휴가 행정해석 변경 (2021.12.16)](https://www.moel.go.kr/news/enews/report/enewsView.do?news_seq=13052)
 - [대한민국 정책브리핑 — 고용부, 연차유급휴가 행정해석 변경](https://www.korea.kr/briefing/pressReleaseView.do?newsId=156486878)
 - [찾기쉬운 생활법령정보 — 근로시간 및 휴가권 보장](https://easylaw.go.kr/CSP/CnpClsMain.laf?csmSeq=1380&ccfNo=1&cciNo=1&cnpClsNo=1)
+
+## 2027년 확인 — 2026-12-24
+
+확인 주체: Claude(AI). 사람 검수 아님. 2027-06-10부터 시행되는 시간단위 사용 청구권(제60조, 법률 제21784호)의 시간·일수 범위를 정하는 대통령령은 아직 확인되지 않았다. 연차수당 금액식은 바뀌지 않는다. 화면 FAQ는 이미 이 내용을 안내하고 있어 고치지 않았고, 안내 글의 연도만 새해에 바뀐다.

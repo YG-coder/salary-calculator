@@ -227,7 +227,8 @@ describe('⑦ ⚠️ 표의 전제가 화면에 전부 표시된다', () => {
   })
 
   it('"2026년 기준"과 "예상값" 표시가 있다', () => {
-    expect(homeSource).toContain('{TAX_YEAR}년 기준')
+    // 2026-12-24 변경: 새해에 바뀌도록 고정 상수 대신 적용 기준의 연도를 쓴다.
+    expect(homeSource).toContain('{basis.year}년 기준')
     expect(homeSource).toContain('예상값')
   })
 

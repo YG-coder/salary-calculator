@@ -44,7 +44,8 @@ describe('2027년 확정 기준 등록', () => {
     // 2026-12-02 변경: 기본 기준일 12월 31일은 11~12월분(13.14%)이라 50,380 × 0.1314 = 6,619.9 → 6,610원.
     // 반올림 전 비율의 6,620원은 1~10월분에만 남는다(longTermCarePremiumMonth.test.ts).
     expect(calculateLongTermCare(50380)).toBe(6610)
-    expect(() => calculateSalary({ annualSalary: 36000000, nonTaxable: 0, dependents: 1 }, first2027)).toThrow('2026년 정책 데이터')
+    // 2026-12-24 변경: 2027년 1~6월 급여 기준을 등록했다. 등록하지 않은 7월부터는 계속 거부한다.
+    expect(() => calculateSalary({ annualSalary: 36000000, nonTaxable: 0, dependents: 1 }, new Date('2027-06-30T15:00:00Z'))).toThrow('2027년 6월 정책 데이터')
   })
 
   it('2026·2027년 보험료 구간을 독립 정수 산술과 대조한다', () => {

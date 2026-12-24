@@ -11,30 +11,38 @@ import Script from 'next/script'
 import ReverseCalculatorForm from '@/components/calculator/ReverseCalculatorForm'
 import ToolPicker from '@/components/calculator/ToolPicker'
 import RelatedCalculators from '@/components/calculator/RelatedCalculators'
-import { SITE_URL, SITE_NAME, TAX_YEAR, TAX_YEAR_AS_OF_LABEL, LONG_TERM_CARE_BASIS_LABEL } from '@/lib/constants'
+import { SITE_URL, SITE_NAME } from '@/lib/constants'
+import { BasisLabelText, LongTermCareBasisText, PolicyYearText, PayrollBasisExpiredNotice } from '@/components/policy/PolicyPhase'
+import { getServerPolicyYear } from '@/lib/serverPolicy'
 
 const PATH = '/target-salary-calculator'
 
-export const metadata: Metadata = withPageMetadata({
-  title: `목표 실수령액 역산 계산기 ${TAX_YEAR} | 필요한 연봉 계산 - ${SITE_NAME}`,
-  description: `원하는 월 실수령액을 입력하면 필요한 최소 세전 연봉을 역산합니다. ${TAX_YEAR}년 기준 4대보험·소득세를 반영해 목표 실수령을 받기 위한 연봉을 계산하세요.`,
-  alternates: { canonical: `${SITE_URL}${PATH}` },
-  openGraph: {
-    type: 'website',
-    locale: 'ko_KR',
-    url: `${SITE_URL}${PATH}`,
-    siteName: SITE_NAME,
-    title: `목표 실수령액 역산 계산기 ${TAX_YEAR}`,
-    description: `원하는 월 실수령액을 입력하면 필요한 최소 세전 연봉을 역산합니다.`,
-    images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: SITE_NAME }],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: `목표 실수령액 역산 계산기 ${TAX_YEAR}`,
-    description: `원하는 월 실수령액으로 필요한 연봉을 역산하세요.`,
-    images: [`${SITE_URL}/og-image.png`],
-  },
-}, "/target-salary-calculator")
+/** 제목·설명의 연도가 새해에 바뀌도록 한 시간마다 다시 만든다. 화면 본문은 브라우저에서 바로 바뀐다. */
+export const revalidate = 3600
+
+export function generateMetadata(): Metadata {
+  const year = getServerPolicyYear()
+  return withPageMetadata({
+    title: `목표 실수령액 역산 계산기 ${year} | 필요한 연봉 계산 - ${SITE_NAME}`,
+    description: `원하는 월 실수령액을 입력하면 필요한 최소 세전 연봉을 역산합니다. ${year}년 기준 4대보험·소득세를 반영해 목표 실수령을 받기 위한 연봉을 계산하세요.`,
+    alternates: { canonical: `${SITE_URL}${PATH}` },
+    openGraph: {
+      type: 'website',
+      locale: 'ko_KR',
+      url: `${SITE_URL}${PATH}`,
+      siteName: SITE_NAME,
+      title: `목표 실수령액 역산 계산기 ${year}`,
+      description: `원하는 월 실수령액을 입력하면 필요한 최소 세전 연봉을 역산합니다.`,
+      images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: SITE_NAME }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `목표 실수령액 역산 계산기 ${year}`,
+      description: `원하는 월 실수령액으로 필요한 연봉을 역산하세요.`,
+      images: [`${SITE_URL}/og-image.png`],
+    },
+  }, "/target-salary-calculator")
+}
 
 const RELATED = [
   {
@@ -69,7 +77,7 @@ const RELATED = [
   },
 ]
 
-const webAppJsonLd = {
+const buildWebAppJsonLd = (year: number) => ({
   '@context': 'https://schema.org',
   '@type': 'WebApplication',
   name: `목표 실수령액 역산 계산기`,
@@ -77,10 +85,11 @@ const webAppJsonLd = {
   applicationCategory: 'FinanceApplication',
   operatingSystem: 'All',
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'KRW' },
-  description: `원하는 월 실수령액을 입력하면 필요한 최소 세전 연봉을 역산하는 ${TAX_YEAR}년 기준 계산기`,
-}
+  description: `원하는 월 실수령액을 입력하면 필요한 최소 세전 연봉을 역산하는 ${year}년 기준 계산기`,
+})
 
 export default function Page() {
+  const webAppJsonLd = buildWebAppJsonLd(getServerPolicyYear())
   return (
     <>
       <Script
@@ -93,9 +102,10 @@ export default function Page() {
         <h1 className="text-3xl font-bold mb-4">목표 실수령액 역산 계산기</h1>
 
         <p className="text-gray-500 mb-6">
-          {TAX_YEAR_AS_OF_LABEL} · 원하는 월 실수령액 → 필요한 최소 연봉
-          <span className="block text-sm">{LONG_TERM_CARE_BASIS_LABEL}</span>
+          <BasisLabelText /> · 원하는 월 실수령액 → 필요한 최소 연봉
+          <span className="block text-sm"><LongTermCareBasisText /></span>
         </p>
+        <PayrollBasisExpiredNotice />
 
         <div className="mt-6">
           <ReverseCalculatorForm />
@@ -171,7 +181,7 @@ export default function Page() {
                 Q. 이 연봉이면 실제로 그 실수령을 받게 되나요?
               </h3>
               <p className="mt-2 text-sm leading-6 text-slate-600">
-                간이세액표({TAX_YEAR}년 기준)와 4대보험 요율을 적용한 예상값입니다. 회사의
+                간이세액표(<PolicyYearText />년 기준)와 4대보험 요율을 적용한 예상값입니다. 회사의
                 급여 규정, 상여금 지급 방식, 실제 비과세 항목, 연말정산 결과에 따라
                 차이가 날 수 있습니다.
               </p>

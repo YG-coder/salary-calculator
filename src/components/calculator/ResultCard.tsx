@@ -9,12 +9,18 @@
 
 import { Fragment } from 'react'
 import { formatKRW } from '@/lib/salary'
-import { TAX_YEAR, getPensionRate } from '@/lib/constants'
 import type { SalaryResult } from '@/lib/salary'
+import { getPolicyFigures } from '@/lib/policyFigures'
+import type { PayrollBasis } from '@/lib/policyYear'
+import { AppliedBasisNotice } from '@/components/policy/BasisPicker'
 
 interface Props {
   result: SalaryResult
   annualSalary: number
+  /** 이 결과를 계산한 기준 */
+  basis: PayrollBasis
+  /** 월 과세 급여 (비과세 제외) */
+  monthlyTaxable: number
 }
 
 interface BreakdownRow {
@@ -32,8 +38,8 @@ function formatKRWWrap(value: number) {
   ))
 }
 
-export default function ResultCard({ result, annualSalary }: Props) {
-  const pensionRate = getPensionRate()
+export default function ResultCard({ result, annualSalary, basis, monthlyTaxable }: Props) {
+  const figures = getPolicyFigures(basis)
   const { monthlyGross, monthlyNet, annualNet, annualDeduction, breakdown } = result
 
   const totalDeductionRate =
@@ -52,7 +58,7 @@ export default function ResultCard({ result, annualSalary }: Props) {
         ? '기준소득월액 상한 적용'
         : result.flags.pensionFloored
           ? '기준소득월액 하한 적용'
-          : `${(pensionRate * 100).toFixed(2)}%`,
+          : figures.pensionRateLabel,
     },
     {
       label: '건강보험',
@@ -64,7 +70,7 @@ export default function ResultCard({ result, annualSalary }: Props) {
         ? '보수월액보험료 상한 적용'
         : result.flags.healthInsuranceFloored
           ? '보수월액보험료 하한 적용'
-          : '3.595%',
+          : figures.healthRateLabel,
     },
     {
       label: '장기요양',
@@ -78,7 +84,7 @@ export default function ResultCard({ result, annualSalary }: Props) {
       amount: breakdown.employment,
       color: 'text-teal-600',
       barColor: 'bg-teal-400',
-      description: '0.9%',
+      description: figures.employmentRateLabel,
     },
     {
       label: '소득세',
@@ -192,9 +198,11 @@ export default function ResultCard({ result, annualSalary }: Props) {
         </ul>
       </div>
 
+      <AppliedBasisNotice label={`${basis.label} · ${figures.longTermCareBasisLabel}`} asOf={basis.asOf} monthlyTaxable={monthlyTaxable} />
+
       {/* 면책 안내 */}
       <p className="text-xs text-slate-500 text-center px-2 leading-relaxed">
-        소득세는 국세청 근로소득 간이세액표({TAX_YEAR}년 기준) 산식에 따른
+        소득세는 국세청 근로소득 간이세액표({basis.year}년 기준) 산식에 따른
         <strong className="font-semibold text-slate-500"> 간이세액표 기준 예상액</strong>이며,
         8세 이상 20세 이하 자녀 세액공제는 미입력 시 0명으로 가정합니다.
         연말정산 결과 및 실제 급여명세서와 다를 수 있으니, 정확한 내용은

@@ -8,6 +8,8 @@ export interface LongTermCareRatePeriod {
   healthPremiumNumerator: number
   healthPremiumDenominator: number
   source: string
+  /** 정부 의결 기준이고 공포문을 아직 확인하지 못했으면 true. 공포문을 확인해 이 줄을 지우면 화면 안내도 사라진다. */
+  awaitingPromulgation?: true
 }
 
 /**
@@ -15,7 +17,8 @@ export interface LongTermCareRatePeriod {
  * 2026년 1~10월분은 기존 비율(무한소수)을 보존한다. 2026년 11월분부터는 노인장기요양보험법 제9조
  * 개정(법률 제21690호)에 따라 건강보험료율 대비 비율을 소수점 다섯째 자리에서 반올림한 13.14%를 쓴다.
  * 10월분을 뒤늦게 정산해도 10월분 기간을 선택해야 한다(공단 2026-11-11 공지).
- * 2027년은 복지부 의결 자료의 건보료 대비 13.90%를 사용한다.
+ * 2027년 1월분부터는 13.90%(소득 대비 0.9994% ÷ 7.19%를 같은 방식으로 반올림). 2026-12-22 국무회의에서
+ * 노인장기요양보험법 시행령 개정안이 의결됐고, 2026-12-24 현재 공포 대기 중이다.
  */
 export const LONG_TERM_CARE_RATE_PERIODS: readonly LongTermCareRatePeriod[] = [
   {
@@ -37,6 +40,7 @@ export const LONG_TERM_CARE_RATE_PERIODS: readonly LongTermCareRatePeriod[] = [
     healthPremiumNumerator: 1390, healthPremiumDenominator: 10000,
     // 보건복지부 2026-10-30 의결: 소득 대비 0.9994%, 건강보험료 대비 13.90%.
     source: 'https://www.mohw.go.kr/gallery.es?act=view&bid=0003&list_no=380579&mid=a10505000000',
+    awaitingPromulgation: true,
   },
 ]
 

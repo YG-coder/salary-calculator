@@ -42,7 +42,7 @@ import {
   type AnnualLeaveTenureCategory,
 } from '@/lib/policy/annualLeave'
 import { formatKRW, formatKRWShort } from '@/lib/salary'
-import { TAX_YEAR } from '@/lib/constants'
+import { useCurrentPolicyYear } from '@/components/policy/PolicyPhase'
 import { InputCard, ResultHighlight, BreakdownCard, Disclaimer } from '@/components/calculator/CalcCard'
 import RelatedCalculators from '@/components/calculator/RelatedCalculators'
 import GuideSection from '@/components/calculator/GuideSection'
@@ -81,6 +81,7 @@ const RELATED = [
 ]
 
 export default function AnnualLeavePayCalculatorPage() {
+  const policyYear = useCurrentPolicyYear()
   const [mode, setMode] = useState<'direct' | 'calc'>('direct')
   const [dailyWage, setDailyWage] = useState('')
   const [unusedDays, setUnusedDays] = useState('')
@@ -141,7 +142,7 @@ export default function AnnualLeavePayCalculatorPage() {
   return (
     <main className="flex-1 max-w-3xl mx-auto px-4 py-10">
       <h1 className="text-3xl font-bold mb-2">연차수당 계산기</h1>
-      <p className="text-gray-500 mb-6">{TAX_YEAR}년 기준 · 미사용 연차수당 계산</p>
+      <p className="text-gray-500 mb-6">{policyYear}년 기준 · 미사용 연차수당 계산</p>
 
       <div className="mt-6 space-y-6">
         <InputCard title="연차 정보 입력">
@@ -382,7 +383,7 @@ export default function AnnualLeavePayCalculatorPage() {
               </p>
             </div>
 
-            <Disclaimer year={TAX_YEAR} extra="통상임금 산정 방식, 회사 내규에 따라 실제 금액이 달라질 수 있습니다." />
+            <Disclaimer year={policyYear} extra="통상임금 산정 방식, 회사 내규에 따라 실제 금액이 달라질 수 있습니다." />
           </div>
         )}
 
@@ -549,7 +550,7 @@ export default function AnnualLeavePayCalculatorPage() {
           ]}
           disclaimer={
             <>
-              본 계산기는 {TAX_YEAR}년 기준 법정 산식에 따른 근사값을 제공합니다. 실제
+              본 계산기는 {policyYear}년 기준 법정 산식에 따른 근사값을 제공합니다. 실제
               연차수당은 통상임금 산정 항목의 범위, 연차사용촉진제도 시행 여부, 회사
               취업규칙에 따라 달라질 수 있습니다. 분쟁이 있다면 노무사 또는 고용노동부에
               상담하세요.

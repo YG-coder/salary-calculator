@@ -16,7 +16,10 @@ import { calculateSalary, formatKRW, type SalaryInput, type SalaryResult } from 
 import ResultCard from './ResultCard'
 import { resolvePrefill, PREFILL_FALLBACK } from '@/lib/homeData'
 import { buildSalaryCopyText, writeTextToClipboard } from '@/lib/salaryCopyText'
-import { TAX_YEAR_AS_OF_LABEL } from '@/lib/policyYear'
+import { getPayrollBasis, type PayrollBasisId } from '@/lib/policyYear'
+import { getEmploymentIncreaseIfRaised } from '@/lib/policyFigures'
+import { usePayrollBasis } from '@/components/policy/PolicyPhase'
+import { HealthLimitHold, PayrollBasisPicker } from '@/components/policy/BasisPicker'
 
 function formatNumberInput(value: string) { return formatAmountInput(value) }
 
@@ -51,11 +54,12 @@ function usePrefill() {
 
 export default function CalculatorForm() {
   const prefill = usePrefill()
+  const { basis, isAuto, outdated, setChosen } = usePayrollBasis()
   const [annualSalary, setAnnualSalary] = useState(prefill?.annualSalary ?? PREFILL_FALLBACK.annualSalary)
   const [nonTaxable, setNonTaxable] = useState(prefill?.nonTaxable ?? PREFILL_FALLBACK.nonTaxable)
   const [dependents, setDependents] = useState(prefill?.dependents ?? PREFILL_FALLBACK.dependents)
   const [children, setChildren] = useState(prefill?.children ?? PREFILL_FALLBACK.children)
-  const calculationInputs = { annualSalary, nonTaxable, dependents, children }
+  const calculationInputs = { annualSalary, nonTaxable, dependents, children, basisId: basis.id }
   const { result, setResult, isStale, submittedInput } =
     useCalculationResult<SalaryResult, typeof calculationInputs>(calculationInputs)
   const [hasCalculated, setHasCalculated] = useState(false)
@@ -72,13 +76,19 @@ export default function CalculatorForm() {
     if (!salary || salary < 1_000_000 || validateNonTaxableInput(nonTaxable, Math.floor(salary / 12)).error) return
 
     resetCopy()
-    setResult(calculateSalary(toSalaryInput({ annualSalary, nonTaxable, dependents, children })))
+    setResult(calculateSalary(toSalaryInput({ annualSalary, nonTaxable, dependents, children }), basis.asOf))
     setHasCalculated(true)
-  }, [annualSalary, nonTaxable, dependents, children, setResult, resetCopy])
+  }, [annualSalary, nonTaxable, dependents, children, basis, setResult, resetCopy])
 
   // 복사 문구는 계산 당시 입력 스냅샷과 그 결과에서만 만든다. 결과가 숨겨지면 문구도 없다.
+  const submittedBasis = getPayrollBasis((submittedInput?.basisId ?? basis.id) as PayrollBasisId)
+  const submittedTaxable = result && submittedInput
+    ? Math.max(0, result.monthlyGross - parseNumberInput(submittedInput.nonTaxable)) : 0
+  const raised = getEmploymentIncreaseIfRaised(submittedTaxable, submittedBasis.asOf)
   const copyText = result && submittedInput
-    ? buildSalaryCopyText(toSalaryInput(submittedInput), result, TAX_YEAR_AS_OF_LABEL)
+    ? buildSalaryCopyText(toSalaryInput(submittedInput), result, submittedBasis.label, raised
+      ? `고용보험은 현행 ${raised.currentRateLabel} 기준입니다. ${raised.proposedRateLabel} 인상안이 1월 1일부터 시행되면 근로자 부담이 월 ${formatKRW(raised.increase)} 늘어납니다.`
+      : undefined)
     : null
 
   const handleCopy = async () => {
@@ -101,6 +111,7 @@ export default function CalculatorForm() {
     setNonTaxable('')
     setDependents('1')
     setChildren('0')
+    setChosen(null)
     setResult(null)
     setHasCalculated(false)
   }
@@ -115,6 +126,9 @@ export default function CalculatorForm() {
       {/* 입력 카드 */}
       <div className="card p-6 space-y-5">
         <h2 className="text-base font-bold text-slate-800">급여 정보 입력</h2>
+
+        <PayrollBasisPicker basis={basis} isAuto={isAuto} outdated={outdated}
+          onChoose={(id) => { resetCopy(); setChosen(id) }} />
 
         {/* 연봉 */}
         <div>
@@ -261,11 +275,14 @@ export default function CalculatorForm() {
       </div>
 
       {/* 결과 카드 */}
-      <CalculationNotice isStale={isStale} />
+      <CalculationNotice isStale={isStale} basisChanged={submittedInput !== null && submittedInput.basisId !== basis.id} />
 
-      {result && (
+      {result?.flags.healthLimitUnconfirmed && <HealthLimitHold year={submittedBasis.year} />}
+
+      {result && !result.flags.healthLimitUnconfirmed && (
         <div className="animate-slide-up">
-          <ResultCard result={result} annualSalary={parseNumberInput(submittedInput?.annualSalary ?? '')} />
+          <ResultCard result={result} annualSalary={parseNumberInput(submittedInput?.annualSalary ?? '')}
+            basis={submittedBasis} monthlyTaxable={submittedTaxable} />
           {copyText !== null && (
             <div className="card p-5 mt-4 space-y-3">
               <button

@@ -2,7 +2,7 @@
 // 퇴직금, 연차수당, 주휴수당, 실업급여, 4대보험, 급여세금 계산 로직
 
 import { TAX_YEAR_AS_OF, assertCalculationDate } from './policyYear'
-import { getUnemploymentLimits } from './policy/unemployment'
+import { getUnemploymentLimits, unconfirmedMaximumReason } from './policy/unemployment'
 import { calculateNationalPension } from './pension'
 import { calculateEmployeeEmploymentInsurance, calculateEmployeeHealthInsurance, calculateLongTermCare } from './insurancePremiums'
 import { applyRateFloor10 } from './rateMath'
@@ -56,6 +56,8 @@ export interface SocialInsuranceResult {
   healthInsuranceCapped: boolean
   /** 건강보험료가 보수월액보험료 월 하한으로 올림 (근로자·사업주 동일) */
   healthInsuranceFloored: boolean
+  /** 건강보험 상·하한 새 고시 전이라 금액이 달라질 수 있음(2027년) */
+  healthLimitUnconfirmed: boolean
 }
 
 // asOfDate: 계산 기준 시점 (기본값: TAX_YEAR_AS_OF)
@@ -84,8 +86,8 @@ export function calculateSocialInsurance(
   // 장기요양: 상·하한 적용 후 건강보험료에 보험료 월분별 비율을 적용한다(2026년 11월분부터 13.14%).
   const longTermCare = calculateLongTermCare(healthInsurance, asOfDate)
 
-  // 고용보험 (근로자 0.9%)
-  const employment = calculateEmployeeEmploymentInsurance(monthlyTaxable)
+  // 고용보험 (근로자: 실업급여 보험료율의 1/2)
+  const employment = calculateEmployeeEmploymentInsurance(monthlyTaxable, asOfDate)
 
   // 산재보험 (사업주 전액 부담, 업종별 고용노동부령 — 호출부가 요율을 넘긴다)
   const safeIndustrialRate =
@@ -119,6 +121,7 @@ export function calculateSocialInsurance(
     industrialAccidentRate: safeIndustrialRate,
     healthInsuranceCapped: health.capped,
     healthInsuranceFloored: health.floored,
+    healthLimitUnconfirmed: health.limitUnconfirmed,
   }
 }
 
@@ -143,6 +146,8 @@ export interface PayrollTaxResult {
   localTax: number
   totalDeduction: number
   monthlyNet: number
+  /** 건강보험 상·하한 새 고시 전이라 금액이 달라질 수 있음(2027년) */
+  healthLimitUnconfirmed: boolean
 }
 
 // asOfDate: 계산 기준 시점 (기본값: TAX_YEAR_AS_OF)
@@ -185,6 +190,7 @@ export function calculatePayrollTax(
     localTax,
     totalDeduction,
     monthlyNet: salaryResult.monthlyNet,
+    healthLimitUnconfirmed: salaryResult.flags.healthLimitUnconfirmed,
   }
 }
 
@@ -591,7 +597,7 @@ export interface UnemploymentBenefitResult {
   totalDays: number         // 수급 일수
   totalBenefit: number      // 총 예상 수급액
   minDailyBenefit: number   // 하한액
-  maxDailyBenefit: number   // 상한액
+  maxDailyBenefit: number | null   // 상한액. 확정되지 않은 해는 null
 }
 
 export function calculateUnemploymentBenefit(input: UnemploymentBenefitInput): UnemploymentBenefitResult {
@@ -613,7 +619,18 @@ export function calculateUnemploymentBenefit(input: UnemploymentBenefitInput): U
 
   // 1일 실업급여 = 1일 평균임금 × 60%, 상·하한 적용
   const rawDaily = Number(BigInt(dailyWage) * BigInt(3) / BigInt(5))
-  const dailyBenefit = Math.min(Math.max(rawDaily, MIN_DAILY), MAX_DAILY)
+  let dailyBenefit: number
+  if (MAX_DAILY !== null) {
+    dailyBenefit = Math.min(Math.max(rawDaily, MIN_DAILY), MAX_DAILY)
+  } else if (rawDaily <= MIN_DAILY) {
+    // 고용보험법 제46조 제2항: 최저구직급여일액보다 낮으면 최저구직급여일액. 상한이 얼마로 정해져도 같다.
+    dailyBenefit = MIN_DAILY
+  } else if (rawDaily <= limits.maximumInForce) {
+    // 현행 상한 이하의 금액은 상한이 그대로여도, 예고안대로 올라도 달라지지 않는다.
+    dailyBenefit = rawDaily
+  } else {
+    throw new RangeError(unconfirmedMaximumReason(input.separationDate, MIN_DAILY))
+  }
 
   // 수급 일수: 고용보험법 [별표 1] 기준 (연령·가입기간별)
   // ─────────────────────────────────────────────────────

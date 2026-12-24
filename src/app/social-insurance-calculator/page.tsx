@@ -13,10 +13,13 @@ import { validateNonTaxableInput } from '@/lib/nonTaxableInput'
 import { percentageToRate } from '@/lib/rateMath'
 import { calculateSocialInsurance, type SocialInsuranceResult } from '@/lib/calculators'
 import { formatKRW } from '@/lib/salary'
-import { TAX_YEAR, TAX_YEAR_AS_OF_LABEL, LONG_TERM_CARE_BASIS_LABEL, RATES, PENSION_LIMITS, getPensionRate } from '@/lib/constants'
+import { withParticle } from '@/lib/korean'
+import { getPayrollBasis, type PayrollBasisId } from '@/lib/policyYear'
+import { getPolicyFigures } from '@/lib/policyFigures'
+import { PayrollBasisExpiredNotice, usePayrollBasis } from '@/components/policy/PolicyPhase'
+import { AppliedBasisNotice, HealthLimitHold, PayrollBasisPicker } from '@/components/policy/BasisPicker'
 import {
-  EMPLOYER_EMPLOYMENT_RATES,
-  DEFAULT_EMPLOYER_EMPLOYMENT_RATE,
+  getEmployerEmploymentRates,
   sanitizeIndustrialAccidentRateInput,
   parseIndustrialAccidentRatePercent,
 } from '@/lib/policy/socialInsurance'
@@ -28,16 +31,6 @@ import FaqAccordion from '@/components/calculator/FaqAccordion'
 function formatNum(value: string) { return formatAmountInput(value) }
 function parseNum(value: string) { return parseAmountInput(value) }
 
-const pensionMinMan = Math.floor(PENSION_LIMITS.min / 10_000)
-const pensionMaxMan = Math.floor(PENSION_LIMITS.max / 10_000)
-
-// 요율 정의는 src/lib/policy/socialInsurance.ts 단일 출처를 따른다.
-const EMPLOYER_EMPLOYMENT_OPTIONS = EMPLOYER_EMPLOYMENT_RATES.map((o) => ({
-  value: String(o.rate),
-  label: o.label,
-  rateLabel: o.rateLabel,
-}))
-
 const RELATED = [
   { href: '/salary-calculator', emoji: '💰', label: '실수령액 계산기', description: '4대보험 포함 월 실수령액 계산' },
   { href: '/payroll-tax-calculator', emoji: '🧾', label: '급여 세금 간편 계산', description: '월급 세금 빠른 확인' },
@@ -45,14 +38,18 @@ const RELATED = [
 ]
 
 export default function SocialInsuranceCalculatorPage() {
-  const pensionRate = getPensionRate()
-  const pensionMaxEmployee = Math.floor(PENSION_LIMITS.max * pensionRate / 10) * 10
+  const { basis, isAuto, outdated, setChosen } = usePayrollBasis()
+  const figures = getPolicyFigures(basis)
+  const { pensionMinMan, pensionMaxMan, pensionMaxEmployee } = figures
+  // 요율 정의는 src/lib/policy/socialInsurance.ts 단일 출처를 따른다.
+  const employerRates = getEmployerEmploymentRates(basis.asOf)
   const [monthlyGross, setMonthlyGross] = useState('')
   const [nonTaxable, setNonTaxable] = useState('')
-  const [employerEmploymentRate, setEmployerEmploymentRate] = useState(String(DEFAULT_EMPLOYER_EMPLOYMENT_RATE))
+  /** 사업장 규모 목록의 순번. 요율은 적용 기준에 따라 달라질 수 있어 요율 대신 규모를 기억한다. */
+  const [employerSize, setEmployerSize] = useState('0')
   const [industrialAccidentRate, setIndustrialAccidentRate] = useState('')
-  const calculationInputs = { monthlyGross, nonTaxable, employerEmploymentRate, industrialAccidentRate }
-  const { result, setResult, isStale } =
+  const calculationInputs = { monthlyGross, nonTaxable, employerSize, industrialAccidentRate, basisId: basis.id }
+  const { result, setResult, isStale, submittedInput } =
     useCalculationResult<SocialInsuranceResult, typeof calculationInputs>(calculationInputs)
 
   const handleCalc = useCallback(() => {
@@ -63,22 +60,38 @@ export default function SocialInsuranceCalculatorPage() {
     setResult(calculateSocialInsurance({
       monthlyGross: gross,
       nonTaxable: parseNum(nonTaxable),
-      employerEmploymentRate: Number(employerEmploymentRate),
+      employerEmploymentRate: getEmployerEmploymentRates(basis.asOf)[Number(employerSize)].rate,
       industrialAccidentRate: percentageToRate(industrialRatePercent),
-    }))
-  }, [monthlyGross, nonTaxable, employerEmploymentRate, industrialAccidentRate, setResult])
+    }, basis.asOf))
+  }, [monthlyGross, nonTaxable, employerSize, industrialAccidentRate, basis, setResult])
 
   const industrialRatePercent = parseIndustrialAccidentRatePercent(industrialAccidentRate)
   const nonTaxableValidation = validateNonTaxableInput(nonTaxable, parseNum(monthlyGross) >= 100_000 ? parseNum(monthlyGross) : null)
   const isValid = parseNum(monthlyGross) >= 100_000 && industrialRatePercent !== null && !nonTaxableValidation.error
 
+  const thousands = (value: number) => `${(Math.floor(value / 1_000) * 1_000).toLocaleString('ko-KR')}원`
+  const employerRateRange = `${employerRates[0].rateLabel.slice(0, -1)}~${employerRates[employerRates.length - 1].rateLabel}`
+  const referenceRows = [2_000_000, 3_000_000, 4_000_000, 5_000_000].map((gross) => {
+    const row = calculateSocialInsurance({ monthlyGross: gross }, basis.asOf)
+    return {
+      label: `월 ${gross / 10_000}만원`,
+      values: [formatKRW(row.nationalPension), `약 ${thousands(row.healthInsurance + row.longTermCare)}`, formatKRW(row.employment)],
+    }
+  })
+  const submittedBasis = getPayrollBasis((submittedInput?.basisId ?? basis.id) as PayrollBasisId)
+  const submittedFigures = getPolicyFigures(submittedBasis)
+  const submittedEmployerRate = getEmployerEmploymentRates(submittedBasis.asOf)[Number(submittedInput?.employerSize ?? 0)]
+
   return (
     <main className="flex-1 max-w-3xl mx-auto px-4 py-10">
       <h1 className="text-3xl font-bold mb-2">4대보험 계산기</h1>
-      <p className="text-gray-500 mb-6">{TAX_YEAR_AS_OF_LABEL} · 국민연금·건강보험·고용보험·산재보험 계산<span className="block text-sm">{LONG_TERM_CARE_BASIS_LABEL}</span></p>
+      <p className="text-gray-500 mb-6">{basis.label} · 국민연금·건강보험·고용보험·산재보험 계산<span className="block text-sm">{figures.longTermCareBasisLabel}</span></p>
+      <PayrollBasisExpiredNotice />
 
       <div className="mt-6 space-y-6">
         <InputCard title="급여 정보 입력">
+          <PayrollBasisPicker basis={basis} isAuto={isAuto} outdated={outdated} onChoose={setChosen} />
+
           <div>
             <label htmlFor="monthlyGross" className="label">월 세전 급여 <span className="text-red-400">*</span></label>
             <div className="relative">
@@ -111,19 +124,19 @@ export default function SocialInsuranceCalculatorPage() {
           <div>
             <label htmlFor="employerEmploymentRate" className="label">사업장 규모</label>
             <select id="employerEmploymentRate"
-              value={employerEmploymentRate}
+              value={employerSize}
               onChange={(e) => {
-                setEmployerEmploymentRate(e.target.value)
+                setEmployerSize(e.target.value)
               }}
               className="input-field"
             >
-              {EMPLOYER_EMPLOYMENT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
+              {employerRates.map((option, index) => (
+                <option key={option.label} value={index}>
                   {option.label} · 사업주 고용보험 {option.rateLabel}
                 </option>
               ))}
             </select>
-            <p className="hint">실업급여 0.9%와 고용안정·직업능력개발 요율을 합산합니다</p>
+            <p className="hint">실업급여 {withParticle(figures.employmentRateLabel, '과/와')} 고용안정·직업능력개발 요율을 합산합니다</p>
           </div>
 
           <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-4">
@@ -157,9 +170,11 @@ export default function SocialInsuranceCalculatorPage() {
           </button>
         </InputCard>
 
-        <CalculationNotice isStale={isStale} />
+        <CalculationNotice isStale={isStale} basisChanged={submittedInput !== null && submittedInput.basisId !== basis.id} />
 
-        {result && (
+        {result?.healthLimitUnconfirmed && <HealthLimitHold year={submittedBasis.year} />}
+
+        {result && !result.healthLimitUnconfirmed && (
           <div className="space-y-4 animate-slide-up">
             <ResultHighlight
               label="근로자 4대보험 합계 (월)"
@@ -182,10 +197,10 @@ export default function SocialInsuranceCalculatorPage() {
             <BreakdownCard
               title="근로자 부담 내역"
               items={[
-                { label: `국민연금 (${(pensionRate * 100).toFixed(2)}%)`, value: formatKRW(result.nationalPension) },
-                { label: `건강보험 (${(RATES.healthInsurance * 100).toFixed(3)}%)`, value: formatKRW(result.healthInsurance) },
-                { label: `장기요양 (건보료×약 ${(RATES.longTermCare * 100).toFixed(2)}%)`, value: formatKRW(result.longTermCare) },
-                { label: `고용보험 (${(RATES.employment * 100).toFixed(1)}%)`, value: formatKRW(result.employment) },
+                { label: `국민연금 (${submittedFigures.pensionRateLabel})`, value: formatKRW(result.nationalPension) },
+                { label: `건강보험 (${submittedFigures.healthRateLabel})`, value: formatKRW(result.healthInsurance) },
+                { label: `장기요양 (건보료×약 ${submittedFigures.longTermCareRateLabel})`, value: formatKRW(result.longTermCare) },
+                { label: `고용보험 (${submittedFigures.employmentRateLabel})`, value: formatKRW(result.employment) },
                 { label: '근로자 합계', value: formatKRW(result.totalEmployee), highlight: true, color: 'text-brand-700' },
               ]}
             />
@@ -193,10 +208,10 @@ export default function SocialInsuranceCalculatorPage() {
             <BreakdownCard
               title="사업주 부담 내역"
               items={[
-                { label: `국민연금 (${(pensionRate * 100).toFixed(2)}%)`, value: formatKRW(result.employerPension) },
-                { label: `건강보험 (${(RATES.healthInsurance * 100).toFixed(3)}%)`, value: formatKRW(result.employerHealth) },
+                { label: `국민연금 (${submittedFigures.pensionRateLabel})`, value: formatKRW(result.employerPension) },
+                { label: `건강보험 (${submittedFigures.healthRateLabel})`, value: formatKRW(result.employerHealth) },
                 { label: `장기요양`, value: formatKRW(result.employerLongTerm) },
-                { label: `고용보험 (${(Number(employerEmploymentRate) * 100).toFixed(2)}%, 사업주)`, value: formatKRW(result.employerEmployment) },
+                { label: `고용보험 (${submittedEmployerRate.rateLabel}, 사업주)`, value: formatKRW(result.employerEmployment) },
                 { label: `산재보험 (${(result.industrialAccidentRate * 100).toFixed(3)}%)`, value: formatKRW(result.industrialAccident) },
                 { label: '사업주 합계', value: formatKRW(result.totalEmployer), highlight: true, color: 'text-orange-600' },
               ]}
@@ -210,7 +225,10 @@ export default function SocialInsuranceCalculatorPage() {
               </p>
             </div>
 
-            <Disclaimer year={TAX_YEAR} />
+            <AppliedBasisNotice label={`${submittedBasis.label} · ${submittedFigures.longTermCareBasisLabel}`} asOf={submittedBasis.asOf} payer="both"
+              monthlyTaxable={parseNum(submittedInput?.monthlyGross ?? '') - parseNum(submittedInput?.nonTaxable ?? '')} />
+
+            <Disclaimer year={submittedBasis.year} />
           </div>
         )}
 
@@ -222,8 +240,8 @@ export default function SocialInsuranceCalculatorPage() {
               4대보험은 국민연금·건강보험·고용보험·산재보험을 통칭하는 사회보험 제도로,
               근로자의 노후·질병·실업·산재 위험을 국가가 사회 전체적으로 분담하는 안전망입니다.
               상시 근로자 1명 이상을 사용하는 사업장은 4대보험에 의무 가입해야 하며, 보험료는
-              근로자와 사업주가 분담합니다. {TAX_YEAR}년 기준 근로자가 부담하는 4대보험은
-              월 과세급여의 약 9% 수준입니다. 사업주 부담은 사업장 규모와 사용자가 입력한
+              근로자와 사업주가 분담합니다. {basis.year}년 기준 근로자가 부담하는 4대보험은
+              월 과세급여의 {figures.employeeInsuranceShareLabel} 수준입니다. 사업주 부담은 사업장 규모와 사용자가 입력한
               업종별 산재보험료율에 따라 달라집니다.
             </p>
           }
@@ -238,8 +256,8 @@ export default function SocialInsuranceCalculatorPage() {
                     개시 연령이 60~65세로 다름).
                   </p>
                   <p>
-                    근로자 부담률은 월 과세급여의 {(pensionRate * 100).toFixed(2)}%이며,
-                    사업주가 동일 금액을 추가 부담해 총 {(pensionRate * 200).toFixed(1)}%가 적립됩니다. 단,
+                    근로자 부담률은 월 과세급여의 {figures.pensionRateLabel}이며,
+                    사업주가 동일 금액을 추가 부담해 총 {withParticle(figures.pensionTotalRateLabel, '이/가')} 적립됩니다. 단,
                     기준소득월액에는 상한({pensionMaxMan}만원)과 하한({pensionMinMan}만원)이
                     있어 월 급여가 상한을 초과해도 그 이상은 보험료가 늘어나지 않습니다.
                     {pensionMaxMan}만원 기준 근로자 부담은 최대 {formatKRW(pensionMaxEmployee)}입니다.
@@ -253,13 +271,13 @@ export default function SocialInsuranceCalculatorPage() {
                 <>
                   <p>
                     건강보험은 질병·부상 시 진료비 부담을 사회가 분담하는 의료보험입니다.
-                    근로자 부담률은 {(RATES.healthInsurance * 100).toFixed(3)}%로, 사업주도
+                    근로자 부담률은 {figures.healthRateLabel}로, 사업주도
                     동일하게 부담합니다. 가입 즉시 본인뿐 아니라 피부양자(배우자·자녀·부모
                     등)도 의료 혜택을 받을 수 있습니다.
                   </p>
                   <p>
                     장기요양보험은 노인 장기요양 서비스 재원 마련을 위해 건강보험료에 부가
-                    부과되는 보험으로, 건강보험료의 약 {(RATES.longTermCare * 100).toFixed(2)}%가
+                    부과되는 보험으로, 건강보험료의 약 {withParticle(figures.longTermCareRateLabel, '이/가')}{' '}
                     추가됩니다. 만 65세 이상이거나 노인성 질병이 있는 64세 이하 가입자가
                     요양 등급을 받으면 방문요양·요양원 입소 등의 서비스를 이용할 수 있습니다.
                   </p>
@@ -271,7 +289,7 @@ export default function SocialInsuranceCalculatorPage() {
               body: (
                 <p>
                   고용보험은 실직 시 생활 안정과 재취업을 지원하는 사회보험입니다. 근로자
-                  부담률은 {(RATES.employment * 100).toFixed(1)}%이며, 사업주는 1.15~1.75%
+                  부담률은 {figures.employmentRateLabel}이며, 사업주는 {employerRateRange}{' '}
                   (사업 규모별 차등)를 부담합니다. 비자발적 사유로 퇴직하고 가입기간이
                   180일(약 6개월) 이상이면 실업급여를 받을 수 있고, 육아휴직급여·직업훈련비
                   지원 등도 이 보험에서 지급됩니다.
@@ -302,14 +320,14 @@ export default function SocialInsuranceCalculatorPage() {
             },
           ]}
           formula={{
-            title: `4대보험 요율 (${TAX_YEAR}년 기준)`,
+            title: `4대보험 요율 (${basis.year}년 기준)`,
             description:
-              '각 보험의 근로자·사업주 부담 요율과 부과 기준입니다. 국민연금만 기준소득월액 상·하한이 적용되며, 나머지는 월 과세급여 전액에 비례합니다.',
+              '각 보험의 근로자·사업주 부담 요율과 부과 기준입니다. 국민연금은 기준소득월액에 상·하한이 적용되고, 건강보험은 월 보험료에 상·하한이 적용됩니다. 장기요양보험료는 건강보험료를 기준으로 계산합니다.',
             items: [
-              { label: '국민연금', value: `근로자 ${(pensionRate * 100).toFixed(2)}% + 사업주 ${(pensionRate * 100).toFixed(2)}% = 합계 ${(pensionRate * 200).toFixed(1)}%` },
-              { label: '건강보험', value: `근로자 ${(RATES.healthInsurance * 100).toFixed(3)}% + 사업주 동일 = 합계 7.19%` },
-              { label: '장기요양', value: `건강보험료 × 약 ${(RATES.longTermCare * 100).toFixed(2)}% (근로자·사업주 절반씩)` },
-              { label: '고용보험(실업급여)', value: `근로자 ${(RATES.employment * 100).toFixed(1)}% + 사업주 0.9%` },
+              { label: '국민연금', value: `근로자 ${figures.pensionRateLabel} + 사업주 ${figures.pensionRateLabel} = 합계 ${figures.pensionTotalRateLabel}` },
+              { label: '건강보험', value: `근로자 ${figures.healthRateLabel} + 사업주 동일 = 합계 7.19%` },
+              { label: '장기요양', value: `건강보험료 × 약 ${figures.longTermCareRateLabel} (근로자·사업주 절반씩)` },
+              { label: '고용보험(실업급여)', value: `근로자 ${figures.employmentRateLabel} + 사업주 ${figures.employmentRateLabel}${figures.employmentPending ? ' (현행, 인상안 확정 전)' : ''}` },
               { label: '고용안정·직업능력', value: '사업주 0.25~0.85% (규모별)' },
               { label: '산재보험', value: '사업주 전액 부담 (사업장의 실제 업종별 요율 입력)' },
             ],
@@ -317,14 +335,11 @@ export default function SocialInsuranceCalculatorPage() {
           referenceTable={{
             caption: '월급별 근로자 4대보험 합계 참고표',
             footnote:
-              `${TAX_YEAR}년 요율 기준, 비과세 항목 제외 근로자 부담 합계입니다. 실제 금액은 회사 급여명세서를 확인하세요.`,
+              `${basis.year}년 요율 기준, 비과세 항목 제외 근로자 부담 합계입니다. 실제 금액은 회사 급여명세서를 확인하세요.`,
             headers: ['국민연금', '건강+장기요양', '고용보험'],
             rows: [
-              { label: '월 200만원', values: ['95,000원', '약 81,000원', '18,000원'] },
-              { label: '월 300만원', values: ['142,500원', '약 122,000원', '27,000원'] },
-              { label: '월 400만원', values: ['190,000원', '약 162,000원', '36,000원'] },
-              { label: '월 500만원', values: ['237,500원', '약 203,000원', '45,000원'] },
-              { label: '월 659만원 이상', values: ['약 313,000원 (상한)', '비례 증가', '비례 증가'] },
+              ...referenceRows,
+              { label: `월 ${pensionMaxMan}만원 이상`, values: [`약 ${thousands(pensionMaxEmployee)} (상한)`, '상한까지 증가', '비례 증가'] },
             ],
           }}
           legalBasis={[
@@ -344,7 +359,7 @@ export default function SocialInsuranceCalculatorPage() {
           ]}
           disclaimer={
             <>
-              본 계산기는 {TAX_YEAR}년 고시 요율 기준 근사값입니다. 두루누리 지원, 산재보험
+              본 계산기는 {basis.year}년 고시 요율 기준 근사값입니다. 두루누리 지원, 산재보험
               업종별 차등, 사업장 규모에 따른 고용안정·직업능력 분담분 등에 따라 실제 금액과
               차이가 있을 수 있습니다. 정확한 부과액은 각 공단의 EDI 또는 4대 사회보험
               정보연계센터(www.4insure.or.kr)에서 확인하세요.
@@ -356,7 +371,7 @@ export default function SocialInsuranceCalculatorPage() {
           items={[
             {
               q: '아르바이트도 4대보험에 가입해야 하나요?',
-              a: '4주 평균 주 15시간 이상, 1개월 이상 계속 근무하는 단시간 근로자는 4대보험 전체 가입 대상입니다. 주 15시간 미만이거나 일용직(1개월 미만 단기 근로)의 경우 산재보험과 일부 고용보험만 적용되고 국민연금·건강보험은 제외될 수 있습니다. 다만 일용근로자도 8일 이상 또는 60시간 이상 근로하면 국민연금·건강보험 가입 대상입니다.',
+              a: `4주 평균 주 15시간 이상, 1개월 이상 계속 근무하는 단시간 근로자는 4대보험 전체 가입 대상입니다. 주 15시간 미만이거나 일용직(1개월 미만 단기 근로)의 경우 산재보험과 일부 고용보험만 적용되고 국민연금·건강보험은 제외될 수 있습니다. 다만 일용근로자도 8일 이상 또는 60시간 이상 근로하면 국민연금·건강보험 가입 대상입니다.${basis.year === 2026 ? '' : ' 고용보험은 2027년 1월 1일부터 근로시간 대신 보수를 기준으로 적용 대상을 정합니다(고용보험법 제10조). 기준 금액을 정하는 시행령은 2026년 12월 24일 현재 공포 전입니다.'}`,
             },
             {
               q: '국민연금에 상한액이 있다는데 무슨 뜻인가요?',

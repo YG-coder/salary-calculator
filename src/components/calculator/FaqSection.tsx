@@ -9,8 +9,11 @@
 'use client'
 
 import { useState } from 'react'
+import { withParticle } from '@/lib/korean'
 import Link from 'next/link'
-import { TAX_YEAR, TAX_YEAR_AS_OF, RATES, getPensionRateForYear, HEALTH_PREMIUM_LIMITS } from '@/lib/constants'
+import { useCurrentPayrollBasis } from '@/components/policy/PolicyPhase'
+import { calculateEmployeeEmploymentInsurance } from '@/lib/insurancePremiums'
+import { getPolicyFigures } from '@/lib/policyFigures'
 import { calculateSalary, formatKRW } from '@/lib/salary'
 
 interface FaqItem {
@@ -18,14 +21,12 @@ interface FaqItem {
   a: React.ReactNode
 }
 
-const salary50m = calculateSalary(
-  { annualSalary: 50_000_000, nonTaxable: 0, dependents: 1 },
-  TAX_YEAR_AS_OF,
-)
-const pensionRate = getPensionRateForYear(TAX_YEAR)
-
 export default function FaqSection() {
   const [openIndex, setOpenIndex] = useState<number | null>(null)
+  const basis = useCurrentPayrollBasis()
+  const figures = getPolicyFigures(basis)
+  const { healthLimits } = figures
+  const salary50m = calculateSalary({ annualSalary: 50_000_000, nonTaxable: 0, dependents: 1 }, basis.asOf)
 
   const faqs: FaqItem[] = [
     {
@@ -33,16 +34,16 @@ export default function FaqSection() {
       a: `세전 연봉에서 4대보험(국민연금·건강보험·장기요양·고용보험)과 소득세·지방소득세를 공제한 뒤 실제로 통장에 입금되는 금액입니다. 비율은 연봉·비과세·부양가족·자녀 조건에 따라 달라집니다.`,
     },
     {
-      q: `${TAX_YEAR}년 국민연금 요율은 얼마인가요?`,
-      a: `${TAX_YEAR}년 기준 국민연금 근로자 부담율은 ${(pensionRate * 100).toFixed(2)}%입니다. 기준소득월액 상·하한 범위 내에서 계산됩니다.`,
+      q: `${figures.year}년 국민연금 요율은 얼마인가요?`,
+      a: `${figures.year}년 기준 국민연금 근로자 부담율은 ${figures.pensionRateLabel}입니다. 기준소득월액 상·하한 범위 내에서 계산됩니다.`,
     },
     {
       q: '건강보험료와 장기요양보험료는 어떻게 계산되나요?',
-      a: `건강보험 근로자 부담율은 ${(RATES.healthInsurance * 100).toFixed(3)}%이며, 장기요양보험료는 건강보험료의 약 ${(RATES.longTermCare * 100).toFixed(2)}%가 추가로 부과됩니다. 직장가입자 보수월액보험료에는 보건복지부 고시의 월 상·하한(${TAX_YEAR}년 근로자 부담분 ${formatKRW(HEALTH_PREMIUM_LIMITS.employeeMin)} ~ ${formatKRW(HEALTH_PREMIUM_LIMITS.employeeMax)})이 있어 이 범위를 벗어나는 보수에는 상·하한 금액이 적용됩니다. 연봉 5,000만원 기준 건강보험 월 약 14만원, 장기요양 약 1.8만원 수준입니다.`,
+      a: `건강보험 근로자 부담율은 ${figures.healthRateLabel}이며, 장기요양보험료는 건강보험료의 약 ${withParticle(figures.longTermCareRateLabel, '이/가')} 추가로 부과됩니다. 직장가입자 보수월액보험료에는 보건복지부 고시의 월 상·하한(${healthLimits.confirmed ? `${figures.year}년 근로자 부담분 ${formatKRW(healthLimits.employeeMin)} ~ ${formatKRW(healthLimits.employeeMax)}` : `${figures.year}년 금액은 고시 전`})이 있어 이 범위를 벗어나는 보수에는 상·하한 금액이 적용됩니다. 연봉 5,000만원 기준 건강보험 월 약 14만원, 장기요양 약 ${figures.year === 2026 ? '1.8' : '2'}만원 수준입니다.`,
     },
     {
       q: '고용보험은 왜 공제되나요?',
-      a: `고용보험은 실직 시 실업급여, 육아휴직급여, 직업훈련비 지원 등에 활용되는 사회보험입니다. ${TAX_YEAR}년 기준 근로자 부담률은 월 과세 급여의 ${(RATES.employment * 100).toFixed(1)}%로, 월 급여 400만원 기준 약 36,000원이 공제됩니다.`,
+      a: `고용보험은 실직 시 실업급여, 육아휴직급여, 직업훈련비 지원 등에 활용되는 사회보험입니다. ${figures.year}년 기준 근로자 부담률은 월 과세 급여의 ${figures.employmentRateLabel}로, 월 급여 400만원 기준 약 ${calculateEmployeeEmploymentInsurance(4_000_000, basis.asOf).toLocaleString()}원이 공제됩니다.${figures.employmentPending ? ' 1.0%로 올리는 시행령 개정안은 아직 확정되지 않았습니다.' : ''}`,
     },
     {
       q: '비과세 금액을 입력하면 어떻게 달라지나요?',
@@ -69,7 +70,7 @@ export default function FaqSection() {
       q: '이 계산기 결과가 실제 급여와 다를 수 있나요?',
       a: (
         <>
-          본 계산기는 {TAX_YEAR}년 기준 근사값을 제공합니다. 두루누리 사회보험 지원, 추가 공제
+          본 계산기는 {figures.year}년 기준 근사값을 제공합니다. 두루누리 사회보험 지원, 추가 공제
           항목, 회사별 규정, 중도 입·퇴사 등에 따라 실제 급여와 차이가 발생할 수 있습니다.
           정확한 정보는{' '}
           <a

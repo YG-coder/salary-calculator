@@ -9,29 +9,24 @@ import { withParticle } from "@/lib/korean";
  */
 
 import type { Metadata } from 'next'
+import { getPolicyFigures, type PolicyFigures } from '@/lib/policyFigures'
 import Link from 'next/link'
-import {
-  SITE_URL,
-  SITE_NAME,
-  OPERATOR_NAME,
-  OPERATOR_EMAIL,
-  TAX_YEAR,
-  RATES,
-  PENSION_LIMITS,
-  getPensionRateForYear,
-  MIN_HOURLY_WAGE_2026,
-} from '@/lib/constants'
+import { SITE_URL, SITE_NAME, OPERATOR_NAME, OPERATOR_EMAIL } from '@/lib/constants'
+import { PolicyYearText, ByPayrollBasis, PayrollBasisExpiredNotice } from '@/components/policy/PolicyPhase'
+import { getServerPolicyYear, renderByBasis } from '@/lib/serverPolicy'
 
-export const metadata: Metadata = withPageMetadata({
-  title: '서비스 소개',
-  description: `${withParticle(SITE_NAME, "은/는")} ${TAX_YEAR}년 기준 한국 직장인을 위한 무료 급여 계산기 서비스입니다. 실수령액·4대보험·퇴직금·연차수당·주휴수당·실업급여를 한 곳에서 계산할 수 있습니다.`,
-  alternates: { canonical: `${SITE_URL}/about` },
-  robots: { index: true, follow: true },
-}, "/about")
+/** 제목·설명의 연도가 새해에 바뀌도록 한 시간마다 다시 만든다. 화면 본문은 브라우저에서 바로 바뀐다. */
+export const revalidate = 3600
 
-const pensionMinMan = Math.floor(PENSION_LIMITS.min / 10_000)
-const pensionMaxMan = Math.floor(PENSION_LIMITS.max / 10_000)
-const pensionRate = getPensionRateForYear(TAX_YEAR)
+export function generateMetadata(): Metadata {
+  const year = getServerPolicyYear()
+  return withPageMetadata({
+    title: '서비스 소개',
+    description: `${withParticle(SITE_NAME, "은/는")} ${year}년 기준 한국 직장인을 위한 무료 급여 계산기 서비스입니다. 실수령액·4대보험·퇴직금·연차수당·주휴수당·실업급여를 한 곳에서 계산할 수 있습니다.`,
+    alternates: { canonical: `${SITE_URL}/about` },
+    robots: { index: true, follow: true },
+  }, "/about")
+}
 
 const CALCULATORS = [
   { href: '/salary-calculator', label: '연봉 실수령액 계산기' },
@@ -74,12 +69,61 @@ const DATA_SOURCES = [
   },
 ]
 
+/** 적용 기준에 따라 바뀌는 주요 기준값 */
+function StandardFigures({ figures }: { figures: PolicyFigures }) {
+  return (
+    <div className="bg-slate-50 rounded-xl p-4 sm:p-5 text-sm space-y-2">
+      <div className="flex justify-between gap-3">
+        <span className="text-slate-500">국민연금 (근로자)</span>
+        <span className="font-semibold text-slate-800">
+          {figures.pensionRateLabel} (상한 {figures.pensionMaxMan}만원
+          / 하한 {figures.pensionMinMan}만원)
+        </span>
+      </div>
+      <div className="flex justify-between gap-3">
+        <span className="text-slate-500">건강보험 (근로자)</span>
+        <span className="font-semibold text-slate-800">
+          {figures.healthRateLabel}
+        </span>
+      </div>
+      <div className="flex justify-between gap-3">
+        <span className="text-slate-500">장기요양보험</span>
+        <span className="font-semibold text-slate-800">
+          건강보험료의 약 {figures.longTermCareRateLabel}
+        </span>
+      </div>
+      <div className="flex justify-between gap-3">
+        <span className="text-slate-500">고용보험 (근로자)</span>
+        <span className="font-semibold text-slate-800">
+          {figures.employmentRateLabel}{figures.employmentPending && ' (현행, 인상안 확정 전)'}
+        </span>
+      </div>
+      <div className="flex justify-between gap-3">
+        <span className="text-slate-500">소득세</span>
+        <span className="font-semibold text-slate-800">
+          6% ~ 45% 누진세율 (8단계 구간)
+        </span>
+      </div>
+      <div className="flex justify-between gap-3">
+        <span className="text-slate-500">지방소득세</span>
+        <span className="font-semibold text-slate-800">소득세의 10%</span>
+      </div>
+      <div className="flex justify-between gap-3">
+        <span className="text-slate-500">최저시급</span>
+        <span className="font-semibold text-slate-800">
+          {figures.minimumHourlyWage.toLocaleString()}원
+        </span>
+      </div>
+    </div>
+  )
+}
+
 export default function AboutPage() {
   return (
     <main className="max-w-3xl mx-auto px-4 py-10 text-slate-700">
       <h1 className="text-3xl font-bold text-slate-900 mb-2">서비스 소개</h1>
       <p className="text-sm text-slate-500 mb-8">
-        {SITE_NAME} · {TAX_YEAR}년 기준 한국 직장인 급여 계산기
+        {SITE_NAME} · <PolicyYearText />년 기준 한국 직장인 급여 계산기
       </p>
 
       {/* ── 서비스 개요 ──────────────────────────────────── */}
@@ -96,7 +140,7 @@ export default function AboutPage() {
         <p className="text-sm">
           연봉 실수령액 계산을 중심으로, 직장인이 자주 필요로 하는 4대보험·퇴직금·연차
           수당·주휴수당·실업급여, 연봉 비교·목표 실수령액 역산, 상여금 원천징수와 기업
-          총 인건비까지 11가지 계산기를 제공합니다. 각 계산기는 {TAX_YEAR}년
+          총 인건비까지 11가지 계산기를 제공합니다. 각 계산기는 <PolicyYearText />년
           최신 법령과 고시 요율을 반영해 갱신되며, 결과 화면에 계산 근거가 되는 공식과
           요율을 함께 표시합니다.
         </p>
@@ -122,56 +166,15 @@ export default function AboutPage() {
       {/* ── 계산 기준 ────────────────────────────────────── */}
       <section className="card p-6 sm:p-8 mb-6 space-y-4 leading-relaxed">
         <h2 className="text-lg font-bold text-slate-800">
-          계산 기준 ({TAX_YEAR}년)
+          계산 기준 (<PolicyYearText />년)
         </h2>
         <p className="text-sm">
-          본 서비스의 모든 계산은 공식 정부 기관이 고시한 {TAX_YEAR}년 요율과 법령을
+          본 서비스의 모든 계산은 공식 정부 기관이 고시한 <PolicyYearText />년 요율과 법령을
           따릅니다. 주요 기준값은 다음과 같습니다.
         </p>
 
-        <div className="bg-slate-50 rounded-xl p-4 sm:p-5 text-sm space-y-2">
-          <div className="flex justify-between gap-3">
-            <span className="text-slate-500">국민연금 (근로자)</span>
-            <span className="font-semibold text-slate-800">
-              {(pensionRate * 100).toFixed(2)}% (상한 {pensionMaxMan}만원
-              / 하한 {pensionMinMan}만원)
-            </span>
-          </div>
-          <div className="flex justify-between gap-3">
-            <span className="text-slate-500">건강보험 (근로자)</span>
-            <span className="font-semibold text-slate-800">
-              {(RATES.healthInsurance * 100).toFixed(3)}%
-            </span>
-          </div>
-          <div className="flex justify-between gap-3">
-            <span className="text-slate-500">장기요양보험</span>
-            <span className="font-semibold text-slate-800">
-              건강보험료의 약 {(RATES.longTermCare * 100).toFixed(2)}%
-            </span>
-          </div>
-          <div className="flex justify-between gap-3">
-            <span className="text-slate-500">고용보험 (근로자)</span>
-            <span className="font-semibold text-slate-800">
-              {(RATES.employment * 100).toFixed(1)}%
-            </span>
-          </div>
-          <div className="flex justify-between gap-3">
-            <span className="text-slate-500">소득세</span>
-            <span className="font-semibold text-slate-800">
-              6% ~ 45% 누진세율 (8단계 구간)
-            </span>
-          </div>
-          <div className="flex justify-between gap-3">
-            <span className="text-slate-500">지방소득세</span>
-            <span className="font-semibold text-slate-800">소득세의 10%</span>
-          </div>
-          <div className="flex justify-between gap-3">
-            <span className="text-slate-500">최저시급</span>
-            <span className="font-semibold text-slate-800">
-              {MIN_HOURLY_WAGE_2026.toLocaleString()}원
-            </span>
-          </div>
-        </div>
+        <PayrollBasisExpiredNotice />
+        <ByPayrollBasis nodes={renderByBasis((basis) => <StandardFigures figures={getPolicyFigures(basis)} />)} />
 
         <p className="text-xs text-slate-500">
           요율이나 법령이 개정되면 그 시점부터 새로 적용된 값으로 계산기를 즉시

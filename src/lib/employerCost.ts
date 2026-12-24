@@ -75,6 +75,8 @@ export interface EmployerCostResult {
 
   /** 실제 적용된 산재보험료율 */
   industrialAccidentRate: number
+  /** 건강보험 상·하한 새 고시 전이라 금액이 달라질 수 있음(2027년) */
+  healthLimitUnconfirmed: boolean
 }
 
 function toSafeNonNegative(value: number, max = Number.MAX_SAFE_INTEGER): number {
@@ -139,5 +141,6 @@ export function calculateEmployerCost(
     netToCostRate: annualTotalCost > 0 ? salary.annualNet / annualTotalCost : null,
 
     industrialAccidentRate,
+    healthLimitUnconfirmed: insurance.healthLimitUnconfirmed,
   }
 }

@@ -7,6 +7,8 @@ import type { Metadata, Viewport } from 'next'
 import { SITE_URL, SITE_NAME } from '@/lib/constants'
 import Header from '@/components/ui/Header'
 import Footer from '@/components/ui/Footer'
+import { PolicyPhaseProvider } from '@/components/policy/PolicyPhase'
+import { getServerPhase } from '@/lib/serverPolicy'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -96,7 +98,9 @@ export default function RootLayout({
       <body className="min-h-screen bg-surface font-sans antialiased flex flex-col">
       <Header />
 
-      <main className="flex-1">{children}</main>
+      <main className="flex-1">
+        <PolicyPhaseProvider initialPhase={getServerPhase()}>{children}</PolicyPhaseProvider>
+      </main>
 
       <Footer />
       </body>

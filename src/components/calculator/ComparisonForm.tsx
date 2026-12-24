@@ -16,6 +16,10 @@ import {
   type SalaryComparisonResult,
 } from '@/lib/salaryComparison'
 import { formatKRW } from '@/lib/salary'
+import { getPayrollBasis, type PayrollBasisId } from '@/lib/policyYear'
+import { getPolicyFigures } from '@/lib/policyFigures'
+import { usePayrollBasis } from '@/components/policy/PolicyPhase'
+import { AppliedBasisNotice, HealthLimitHold, PayrollBasisPicker } from '@/components/policy/BasisPicker'
 
 const MIN_SALARY = 1_000_000
 /** 입력 길이 가드 — 표시값과 계산값이 어긋나지 않도록 상한을 둔다 (법정 기준 아님) */
@@ -26,13 +30,14 @@ function formatNumberInput(value: string, max?: number) { return formatAmountInp
 function parseNumberInput(value: string, max?: number) { return parseAmountInput(value, max) }
 
 export default function ComparisonForm() {
+  const { basis, isAuto, outdated, setChosen } = usePayrollBasis()
   const [salaryA, setSalaryA] = useState('')
   const [salaryB, setSalaryB] = useState('')
   const [nonTaxable, setNonTaxable] = useState('')
   const [dependents, setDependents] = useState('1')
   const [children, setChildren] = useState('0')
-  const calculationInputs = { salaryA, salaryB, nonTaxable, dependents, children }
-  const { result, setResult, isStale } =
+  const calculationInputs = { salaryA, salaryB, nonTaxable, dependents, children, basisId: basis.id }
+  const { result, setResult, isStale, submittedInput } =
     useCalculationResult<SalaryComparisonResult, typeof calculationInputs>(calculationInputs)
 
   const a = parseNumberInput(salaryA, MAX_SALARY)
@@ -52,9 +57,9 @@ export default function ComparisonForm() {
         nonTaxable: parseNumberInput(nonTaxable, MAX_NON_TAXABLE),
         dependents: dep,
         childCount8to20: Math.min(Number(children) || 0, Math.max(0, dep - 1)),
-      }),
+      }, basis.asOf),
     )
-  }, [salaryA, salaryB, nonTaxable, dependents, children, setResult])
+  }, [salaryA, salaryB, nonTaxable, dependents, children, basis, setResult])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') handleCalculate()
@@ -62,17 +67,23 @@ export default function ComparisonForm() {
 
   const handleReset = () => {
     setSalaryA(''); setSalaryB(''); setNonTaxable('')
-    setDependents('1'); setChildren('0'); setResult(null)
+    setDependents('1'); setChildren('0'); setChosen(null); setResult(null)
   }
 
   const swap = () => {
     setSalaryA(salaryB); setSalaryB(salaryA); setResult(null)
   }
 
+  const submittedBasis = getPayrollBasis((submittedInput?.basisId ?? basis.id) as PayrollBasisId)
+  const heldByHealthLimit = result !== null && (result.a.flags.healthLimitUnconfirmed || result.b.flags.healthLimitUnconfirmed)
+  const submittedNonTaxable = parseNumberInput(submittedInput?.nonTaxable ?? '', MAX_NON_TAXABLE)
+
   return (
     <div className="space-y-6">
       <div className="card p-6 space-y-5">
         <h2 className="text-base font-bold text-slate-800">비교할 연봉 입력</h2>
+
+        <PayrollBasisPicker basis={basis} isAuto={isAuto} outdated={outdated} onChoose={setChosen} />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {[
@@ -194,9 +205,21 @@ export default function ComparisonForm() {
         </div>
       </div>
 
-      <CalculationNotice isStale={isStale} />
+      <CalculationNotice isStale={isStale} basisChanged={submittedInput !== null && submittedInput.basisId !== basis.id} />
 
-      {result && <ComparisonResult result={result} />}
+      {heldByHealthLimit && <HealthLimitHold year={submittedBasis.year} />}
+
+      {result && !heldByHealthLimit && (
+        <>
+          <ComparisonResult result={result} />
+          <div className="space-y-2">
+            <AppliedBasisNotice label={`연봉 A · ${submittedBasis.label} · ${getPolicyFigures(submittedBasis).longTermCareBasisLabel}`}
+              asOf={submittedBasis.asOf} monthlyTaxable={result.a.monthlyGross - submittedNonTaxable} longTermCare={false} />
+            <AppliedBasisNotice label={`연봉 B · ${submittedBasis.label} · ${getPolicyFigures(submittedBasis).longTermCareBasisLabel}`}
+              asOf={submittedBasis.asOf} monthlyTaxable={result.b.monthlyGross - submittedNonTaxable} />
+          </div>
+        </>
+      )}
     </div>
   )
 }

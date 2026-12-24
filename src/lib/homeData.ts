@@ -8,10 +8,9 @@
 // ────────────────────────────────────────────────────────────
 
 import { calculateSalary } from './salary'
-import {
-  RATES, TAX_YEAR, TAX_YEAR_AS_OF, MIN_HOURLY_WAGE_2026,
-  getPensionRateForYear, getPensionLimits,
-} from './constants'
+import { getPolicyFigures } from './policyFigures'
+import { getProposedEmploymentInsurance } from './policy/employmentInsurance'
+import { PAYROLL_BASES, TAX_YEAR, TAX_YEAR_AS_OF } from './policyYear'
 import { ROUTES } from './routes'
 
 /** 홈 계산기 목록. 페이지 파일에서는 Next.js가 허용한 항목만 내보냅니다. */
@@ -278,7 +277,7 @@ export function buildSalaryQuickRows(asOfDate: Date = TAX_YEAR_AS_OF): SalaryQui
   })
 }
 
-// ── 2026년 주요 기준 ────────────────────────────────────────
+// ── 주요 기준 ────────────────────────────────────────
 export interface KeyFigure {
   label: string
   value: string
@@ -287,28 +286,32 @@ export interface KeyFigure {
 
 /** 요율·금액을 상수에서 생성한다. 문자열에 숫자를 직접 쓰지 않는다. */
 export function buildKeyFigures(year: number = TAX_YEAR): KeyFigure[] {
-  const pensionRate = getPensionRateForYear(year)
-  const limits = getPensionLimits(TAX_YEAR_AS_OF)
+  const basis = PAYROLL_BASES.find(item => item.year === year)
+  if (!basis) throw new RangeError('해당 연도의 주요 기준이 등록되지 않았습니다.')
+  const figures = getPolicyFigures(basis)
+  const wage = figures.minimumHourlyWage
   return [
     {
       label: '최저임금 (시급)',
-      value: `${MIN_HOURLY_WAGE_2026.toLocaleString('ko-KR')}원`,
-      note: `월 환산 ${Math.floor(MIN_HOURLY_WAGE_2026 * 209).toLocaleString('ko-KR')}원 (209시간)`,
+      value: `${wage.toLocaleString('ko-KR')}원`,
+      note: `월 환산 ${Math.floor(wage * 209).toLocaleString('ko-KR')}원 (209시간)`,
     },
     {
       label: '국민연금',
-      value: `${(pensionRate * 100).toFixed(2)}%`,
-      note: `근로자·사업주 각각 · 기준소득월액 상한 ${Math.floor(limits.max / 10_000).toLocaleString('ko-KR')}만원`,
+      value: figures.pensionRateLabel,
+      note: `근로자·사업주 각각 · 기준소득월액 상한 ${figures.pensionMaxMan.toLocaleString('ko-KR')}만원`,
     },
     {
       label: '건강보험',
-      value: `${(RATES.healthInsurance * 100).toFixed(3)}%`,
-      note: `근로자·사업주 각각 · 장기요양은 건강보험료의 약 ${(RATES.longTermCare * 100).toFixed(2)}%`,
+      value: figures.healthRateLabel,
+      note: `근로자·사업주 각각 · 장기요양은 건강보험료의 약 ${figures.longTermCareRateLabel}`,
     },
     {
       label: '고용보험 (근로자)',
-      value: `${(RATES.employment * 100).toFixed(1)}%`,
-      note: '사업주는 고용안정·직업능력개발분을 추가 부담',
+      value: figures.employmentRateLabel,
+      note: getProposedEmploymentInsurance(basis.asOf)
+        ? '현행 시행령 기준 · 1.0%로 올리는 개정안은 확정 전'
+        : '사업주는 고용안정·직업능력개발분을 추가 부담',
     },
     {
       label: '비과세 식대',

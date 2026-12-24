@@ -13,29 +13,37 @@ import BonusForm from '@/components/calculator/BonusForm'
 import GuideSection from '@/components/calculator/GuideSection'
 import FaqAccordion from '@/components/calculator/FaqAccordion'
 import RelatedCalculators from '@/components/calculator/RelatedCalculators'
-import { SITE_URL, SITE_NAME, TAX_YEAR, TAX_YEAR_AS_OF_LABEL } from '@/lib/constants'
+import { SITE_URL, SITE_NAME } from '@/lib/constants'
+import { PolicyYearText } from '@/components/policy/PolicyPhase'
+import { getServerPolicyYear } from '@/lib/serverPolicy'
 import { MAX_BONUS_PERIOD_MONTHS } from '@/lib/policy/bonus'
 
 const PATH = '/bonus-withholding-calculator'
 
-export const metadata: Metadata = withPageMetadata({
-  // layout.tsx의 title.template이 사이트명을 붙이므로 여기서는 넣지 않는다.
-  title: `상여금 원천징수 계산기 ${TAX_YEAR} | 성과급·명절상여 실수령액`,
-  description: `상여금에서 얼마가 떼이는지 계산합니다. 소득세법 제136조 지급대상기간 산식을 그대로 적용하며, 상여금을 받아도 국민연금·건강보험이 그달에 늘지 않는 이유도 함께 안내합니다.`,
-  alternates: { canonical: `${SITE_URL}${PATH}` },
-  openGraph: {
-    type: 'website', locale: 'ko_KR', url: `${SITE_URL}${PATH}`, siteName: SITE_NAME,
-    title: `상여금 원천징수 계산기 ${TAX_YEAR}`,
-    description: '성과급·명절상여의 실수령액과 원천징수 세액을 계산합니다.',
-    images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: SITE_NAME }],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: `상여금 원천징수 계산기 ${TAX_YEAR}`,
-    description: '성과급·명절상여의 실수령액과 원천징수 세액을 계산합니다.',
-    images: [`${SITE_URL}/og-image.png`],
-  },
-}, "/bonus-withholding-calculator")
+/** 제목·설명의 연도가 새해에 바뀌도록 한 시간마다 다시 만든다. 화면 본문은 브라우저에서 바로 바뀐다. */
+export const revalidate = 3600
+
+export function generateMetadata(): Metadata {
+  const year = getServerPolicyYear()
+  return withPageMetadata({
+    // layout.tsx의 title.template이 사이트명을 붙이므로 여기서는 넣지 않는다.
+    title: `상여금 원천징수 계산기 ${year} | 성과급·명절상여 실수령액`,
+    description: `상여금에서 얼마가 떼이는지 계산합니다. 소득세법 제136조 지급대상기간 산식을 그대로 적용하며, 상여금을 받아도 국민연금·건강보험이 그달에 늘지 않는 이유도 함께 안내합니다.`,
+    alternates: { canonical: `${SITE_URL}${PATH}` },
+    openGraph: {
+      type: 'website', locale: 'ko_KR', url: `${SITE_URL}${PATH}`, siteName: SITE_NAME,
+      title: `상여금 원천징수 계산기 ${year}`,
+      description: '성과급·명절상여의 실수령액과 원천징수 세액을 계산합니다.',
+      images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: SITE_NAME }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `상여금 원천징수 계산기 ${year}`,
+      description: '성과급·명절상여의 실수령액과 원천징수 세액을 계산합니다.',
+      images: [`${SITE_URL}/og-image.png`],
+    },
+  }, "/bonus-withholding-calculator")
+}
 
 const RELATED = [
   { href: '/salary-calculator', emoji: '💰', label: '연봉 실수령액 계산기', description: '연봉 기준 월 실수령액' },
@@ -49,7 +57,7 @@ export default function Page() {
     <main className="flex-1 max-w-3xl mx-auto px-4 py-10">
       <h1 className="text-3xl font-bold mb-2">상여금 원천징수 계산기</h1>
       <p className="text-gray-500 mb-6">
-        {TAX_YEAR_AS_OF_LABEL} · 성과급·명절상여에서 떼는 세금과 실수령액
+        <PolicyYearText />년 기준 · 성과급·명절상여에서 떼는 세금과 실수령액
       </p>
 
       <div className="mt-6">
@@ -168,7 +176,7 @@ export default function Page() {
           ]}
           disclaimer={
             <>
-              본 계산기는 {TAX_YEAR}년 기준 근로소득 간이세액표에 따른 예상값입니다.
+              본 계산기는 <PolicyYearText />년 기준 근로소득 간이세액표에 따른 예상값입니다.
               기납부세액을 직접 입력하지 않으면 매월 급여가 일정했다고 가정한 추정치를
               사용하므로 실제 원천징수액과 차이가 날 수 있습니다. 최종 세액은
               연말정산에서 정산됩니다.

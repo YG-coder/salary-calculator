@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useCalculationResult } from '@/hooks/useCalculationResult'
 import { formatAmountInput, parseAmountInput } from '@/lib/amountInput'
 import { calculateRetirementTax, type RetirementTaxResult, type RetirementProfile, type RetirementPayment } from '@/lib/retirementTax'
-import { RETIREMENT_TAX_YEAR } from '@/lib/policy/retirementTax'
+import { RETIREMENT_TAX_YEARS_LABEL } from '@/lib/policy/retirementTax'
 import { formatKRW } from '@/lib/salary'
 import { InputCard, ResultHighlight, BreakdownCard } from './CalcCard'
 import CalculationNotice from './CalculationNotice'
@@ -23,7 +23,7 @@ export default function RetirementTaxForm({ grossPay, startDate, lastWorkingDate
   return (
     <section aria-label="퇴직소득세와 실수령액" className="space-y-4">
       <InputCard title="세금·실수령액 계산 (선택)">
-        <p className="hint">위에서 계산한 세전 퇴직금과 근무 기간을 사용합니다. {RETIREMENT_TAX_YEAR}년 일반 근로자의 단일 퇴직만 지원합니다.</p>
+        <p className="hint">위에서 계산한 세전 퇴직금과 근무 기간을 사용합니다. {RETIREMENT_TAX_YEARS_LABEL}년 일반 근로자의 단일 퇴직만 지원합니다.</p>
         <fieldset className="space-y-2">
           <legend className="label">대상 조건 확인</legend>
           <p id="retirement-profile-hint" className="hint">거주자 일반 근로자이며 중간정산·이전 퇴직소득 합산·근속기간 제외나 가산·세액공제나 감면이 없는 경우만 계산합니다. 임원·비거주자·공적연금·명예퇴직 등 특례는 지원하지 않습니다.</p>

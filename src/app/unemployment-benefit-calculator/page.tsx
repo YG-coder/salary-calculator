@@ -11,6 +11,7 @@ import CalculationNotice from '@/components/calculator/CalculationNotice'
 import { calculateUnemploymentBenefit, type UnemploymentBenefitResult } from '@/lib/calculators'
 import { formatKRW } from '@/lib/salary'
 import { getUnemploymentLimits } from '@/lib/policy/unemployment'
+import { useCurrentPolicyYear } from '@/components/policy/PolicyPhase'
 import { InputCard, ResultHighlight, BreakdownCard, Disclaimer } from '@/components/calculator/CalcCard'
 import RelatedCalculators from '@/components/calculator/RelatedCalculators'
 import GuideSection from '@/components/calculator/GuideSection'
@@ -19,10 +20,8 @@ import FaqAccordion from '@/components/calculator/FaqAccordion'
 function formatNum(value: string) { return formatAmountInput(value) }
 function parseNum(value: string) { return parseAmountInput(value) }
 
-// 설명 글은 지원하는 2026년·8시간 예시다. 입력별 결과에는 해당 이직일·시간을 쓴다.
-const EXAMPLE_LIMITS = getUnemploymentLimits('2026-01-01', 8)
-const MIN_DAILY_BENEFIT = EXAMPLE_LIMITS.minDailyBenefit
-const MAX_DAILY_BENEFIT = EXAMPLE_LIMITS.maxDailyBenefit
+/** 상한이 확정되지 않은 해의 결과에 붙이는 안내 */
+const UNCONFIRMED_MAXIMUM_NOTE = '새 상한액은 시행령 공포 전입니다. 이 금액은 상한과 관계없이 정해지는 금액입니다'
 
 type CalculationOutcome = { value: UnemploymentBenefitResult; reason?: never } | { reason: string; value?: never }
 
@@ -33,6 +32,9 @@ const RELATED = [
 ]
 
 export default function UnemploymentBenefitCalculatorPage() {
+  const policyYear = useCurrentPolicyYear()
+  // 설명 글은 올해 이직·8시간 예시다. 입력별 결과에는 해당 이직일·시간을 쓴다.
+  const exampleLimits = getUnemploymentLimits(`${policyYear}-01-01`, 8)
   const [separationDate, setSeparationDate] = useState('')
   const [dailyHours, setDailyHours] = useState('')
   const [dailyWage, setDailyWage]               = useState('')
@@ -42,7 +44,7 @@ export default function UnemploymentBenefitCalculatorPage() {
   const [age, setAge]                           = useState('40')
   const [isDisabled, setIsDisabled]             = useState(false)
   const calculationInputs = { dailyWage, monthlyWage, useMonthly, employmentMonths, age, isDisabled, separationDate, dailyHours }
-  const { result: outcome, setResult, isStale } =
+  const { result: outcome, setResult, isStale, submittedInput } =
     useCalculationResult<CalculationOutcome, typeof calculationInputs>(calculationInputs)
   const result = outcome?.value
 
@@ -72,7 +74,7 @@ export default function UnemploymentBenefitCalculatorPage() {
     <main className="flex-1 max-w-3xl mx-auto px-4 py-10">
       <h1 className="text-3xl font-bold mb-2">실업급여 계산기</h1>
       <p className="text-gray-500 mb-6">
-        2026년 이직한 일반 근로자 기준 · 수급 자격을 충족한다고 가정한 예상액
+        2026·2027년 이직한 일반 근로자 기준 · 수급 자격을 충족한다고 가정한 예상액
       </p>
 
       <div className="mt-6 space-y-6">
@@ -81,7 +83,7 @@ export default function UnemploymentBenefitCalculatorPage() {
             <label htmlFor="separationDate" className="label">이직일 *</label>
             <input id="separationDate" type="date" value={separationDate}
               onChange={e => setSeparationDate(e.target.value)} className="input-field" />
-            <p className="hint">이직확인서의 이직일(고용관계가 끝난 날)을 입력하세요. 다음 날인 피보험자격 상실일을 넣지 않습니다. 2027년은 상한 확정 여부를 확인할 때까지 계산을 보류합니다.</p>
+            <p className="hint">이직확인서의 이직일(고용관계가 끝난 날)을 입력하세요. 다음 날인 피보험자격 상실일을 넣지 않습니다. 2027년 이직은 새 상한액이 확정되지 않아, 상한에 따라 금액이 달라지는 임금이면 계산을 보류합니다.</p>
           </div>
           <div>
             <label htmlFor="dailyHours" className="label">이직 전 1일 평균 소정근로시간 *</label>
@@ -255,7 +257,9 @@ export default function UnemploymentBenefitCalculatorPage() {
                       value: '',
                     },
                     {
-                      label: `상한 ${formatKRW(result.maxDailyBenefit)} (고용보험법 시행령 기준)`,
+                      label: result.maxDailyBenefit === null
+                        ? UNCONFIRMED_MAXIMUM_NOTE
+                        : `상한 ${formatKRW(result.maxDailyBenefit)} (고용보험법 시행령 기준)`,
                       value: '',
                     },
                     { label: '수급 일수', value: `${result.totalDays}일` },
@@ -278,10 +282,12 @@ export default function UnemploymentBenefitCalculatorPage() {
                   • 하한액: <strong>{formatKRW(result.minDailyBenefit)}/일</strong>
                   {' '}(최저시급 {result.hourlyMinimum.toLocaleString()}원 × {result.appliedHours}시간 × 80%)
                 </li>
-                <li>
-                  • 상한액: <strong>{formatKRW(result.maxDailyBenefit)}/일</strong>
-                  {' '}(고용보험법 시행령 기준)
-                </li>
+                {result.maxDailyBenefit === null ? <li>• {UNCONFIRMED_MAXIMUM_NOTE}</li> : (
+                  <li>
+                    • 상한액: <strong>{formatKRW(result.maxDailyBenefit)}/일</strong>
+                    {' '}(고용보험법 시행령 기준)
+                  </li>
+                )}
                 <li>• 1일 실업급여 = 1일 평균임금 × 60% (상·하한 범위 내 적용)</li>
               </ul>
             </div>
@@ -298,7 +304,7 @@ export default function UnemploymentBenefitCalculatorPage() {
             </div>
 
             <Disclaimer
-              year={2026}
+              year={Number(submittedInput?.separationDate.slice(0, 4) ?? policyYear)}
               extra="수급 일수·금액은 고용보험 가입 이력·이직 사유 등에 따라 실제와 다를 수 있습니다. 정확한 내용은 고용복지+센터에 문의하세요."
             />
           </div>
@@ -347,8 +353,10 @@ export default function UnemploymentBenefitCalculatorPage() {
                 <>
                   <p>
                     1일 실업급여는 <strong>이직 전 1일 평균임금의 60%</strong>로 계산됩니다.
-                    다만 상한액과 하한액이 적용됩니다. 2026년 8시간 예시의 하한액은 최저시급 × 8시간 × 80%로 {formatKRW(MIN_DAILY_BENEFIT)}이며,
-                    상한액은 고용보험법 시행령 기준 {formatKRW(MAX_DAILY_BENEFIT)}입니다.
+                    다만 상한액과 하한액이 적용됩니다. {policyYear}년 8시간 예시의 하한액은 최저시급 × 8시간 × 80%로 {formatKRW(exampleLimits.minDailyBenefit)}이며,{' '}
+                    {exampleLimits.maxDailyBenefit === null
+                      ? '상한액을 정하는 고용보험법 시행령 개정은 아직 공포되지 않았습니다.'
+                      : `상한액은 고용보험법 시행령 기준 ${formatKRW(exampleLimits.maxDailyBenefit)}입니다.`}
                   </p>
                   <p>
                     평균임금이 매우 낮은 저임금 근로자도 하한액은 보장되며, 고임금
@@ -416,8 +424,8 @@ export default function UnemploymentBenefitCalculatorPage() {
               '고용보험법 제46조 및 별표 1에 따른 산식입니다. 평균임금의 60%를 기준으로 하되, 법정 상·하한액 범위 내에서 결정됩니다.',
             items: [
               { label: '1일 실업급여', value: '1일 평균임금 × 60% (상·하한 범위 내)' },
-              { label: '2026년 8시간 하한 예시', value: `최저시급 × 8시간 × 80% = ${formatKRW(MIN_DAILY_BENEFIT)}/일` },
-              { label: '상한액', value: `${formatKRW(MAX_DAILY_BENEFIT)}/일 (2026년 시행령)` },
+              { label: `${policyYear}년 8시간 하한 예시`, value: `최저시급 × 8시간 × 80% = ${formatKRW(exampleLimits.minDailyBenefit)}/일` },
+              { label: '상한액', value: exampleLimits.maxDailyBenefit === null ? `${policyYear}년 시행령 공포 전` : `${formatKRW(exampleLimits.maxDailyBenefit)}/일 (${policyYear}년 시행령)` },
               { label: '총 수급액', value: '1일 실업급여 × 소정급여일수' },
               { label: '신청 기한', value: '이직 후 12개월 이내' },
             ],
@@ -450,7 +458,7 @@ export default function UnemploymentBenefitCalculatorPage() {
           ]}
           disclaimer={
             <>
-              본 계산기는 2026년 기준 근사값을 제공합니다. 실제 실업급여는 고용보험
+              본 계산기는 {policyYear}년 기준 근사값을 제공합니다. 실제 실업급여는 고용보험
               가입 이력, 이직 사유 인정 여부, 구직활동 이행 여부에 따라 달라집니다.
               정확한 수급 자격과 금액은 고용복지+센터(1350)에 문의하거나 가까운
               고용센터에서 상담받으세요.

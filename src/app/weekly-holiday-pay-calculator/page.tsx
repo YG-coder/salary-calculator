@@ -15,7 +15,10 @@ import {
   type WeeklyHolidayPayResult,
 } from '@/lib/calculators'
 import { formatKRW } from '@/lib/salary'
-import { TAX_YEAR, MIN_HOURLY_WAGE_2026 } from '@/lib/constants'
+import { getMinimumHourlyWage } from '@/lib/constants'
+import { getYearAsOf, type PolicyYear } from '@/lib/policyYear'
+import { usePolicyYear } from '@/components/policy/PolicyPhase'
+import { PolicyYearPicker } from '@/components/policy/BasisPicker'
 import { InputCard, BreakdownCard, Disclaimer } from '@/components/calculator/CalcCard'
 import RelatedCalculators from '@/components/calculator/RelatedCalculators'
 import GuideSection from '@/components/calculator/GuideSection'
@@ -51,9 +54,6 @@ function sanitizeHoursInput(v: string): string {
   return `${sign}${integer}${hasDecimalPoint ? `.${decimal}` : ''}`
 }
 
-// 2026년 최저시급 (상수 모듈 사용)
-const MIN_HOURLY_WAGE = MIN_HOURLY_WAGE_2026
-
 const RELATED = [
   { href: '/annual-leave-pay-calculator', emoji: '🏖️', label: '연차수당 계산기', description: '미사용 연차수당 계산' },
   { href: '/salary-calculator', emoji: '💰', label: '실수령액 계산기', description: '연봉 기준 월 실수령액' },
@@ -61,10 +61,12 @@ const RELATED = [
 ]
 
 export default function WeeklyHolidayPayCalculatorPage() {
+  const { year, isAuto, outdated, setChosen } = usePolicyYear()
+  const minimumWage = getMinimumHourlyWage(getYearAsOf(year))
   const [weeklyHours, setWeeklyHours] = useState('')
   const [hourlyWage, setHourlyWage] = useState('')
   const [fullAttendance, setFullAttendance] = useState<boolean | null>(null)
-  const calculationInputs = { weeklyHours, hourlyWage, fullAttendance }
+  const calculationInputs = { weeklyHours, hourlyWage, fullAttendance, year }
   const { result, setResult, isStale, submittedInput } =
     useCalculationResult<WeeklyHolidayPayResult, typeof calculationInputs>(calculationInputs)
 
@@ -74,14 +76,15 @@ export default function WeeklyHolidayPayCalculatorPage() {
 
   const handleCalc = useCallback(() => {
     const wh = parsedWeeklyHours
-    const hw = parseNum(hourlyWage) || MIN_HOURLY_WAGE
+    const hw = parseNum(hourlyWage) || minimumWage
     if (!hasValidWeeklyHours || fullAttendance === null) return
     setResult(calculateWeeklyHolidayPay({ weeklyHours: wh, hourlyWage: hw, fullAttendance }))
-  }, [parsedWeeklyHours, hourlyWage, hasValidWeeklyHours, fullAttendance, setResult])
+  }, [parsedWeeklyHours, hourlyWage, hasValidWeeklyHours, fullAttendance, minimumWage, setResult])
 
   const wh = hasValidWeeklyHours ? parsedWeeklyHours : 0
   const submittedHours = Number(submittedInput?.weeklyHours ?? 0)
-  const submittedHourlyWage = parseNum(submittedInput?.hourlyWage ?? '') || MIN_HOURLY_WAGE
+  const submittedHourlyWage = parseNum(submittedInput?.hourlyWage ?? '')
+    || getMinimumHourlyWage(getYearAsOf((submittedInput?.year ?? year) as PolicyYear))
   const isValid = hasValidWeeklyHours && fullAttendance !== null
 
   // 화면 금액은 정확한 정수 문자열에서 만든다. Number를 거치면 9,007,199,254,740,991원을 넘는 금액의 원 단위가 바뀐다.
@@ -96,10 +99,13 @@ export default function WeeklyHolidayPayCalculatorPage() {
   return (
     <main className="flex-1 max-w-3xl mx-auto px-4 py-10">
       <h1 className="text-3xl font-bold mb-2">주휴수당 계산기</h1>
-      <p className="text-gray-500 mb-6">{TAX_YEAR}년 기준 · 주 소정근로시간과 개근 여부로 주휴수당 계산</p>
+      <p className="text-gray-500 mb-6">{year}년 기준 · 주 소정근로시간과 개근 여부로 주휴수당 계산</p>
 
       <div className="mt-6 space-y-6">
         <InputCard title="근무 정보 입력">
+          <PolicyYearPicker legend="최저시급 적용 연도" year={year} isAuto={isAuto} outdated={outdated} onChoose={setChosen}
+            autoHint="오늘 날짜(한국시간)에 맞춘 연도입니다. 일한 시기가 다른 해라면 그 해를 고르세요." />
+
           <div>
             <label htmlFor="weeklyHours" className="label">주 소정근로시간 <span className="text-red-400">*</span></label>
             <div className="relative">
@@ -137,13 +143,13 @@ export default function WeeklyHolidayPayCalculatorPage() {
             <label htmlFor="hourlyWage" className="label">
               시간당 임금{' '}
               <span className="text-xs font-normal text-slate-500">
-                (선택, 기본: 최저시급 {MIN_HOURLY_WAGE.toLocaleString()}원)
+                (선택, 기본: 최저시급 {minimumWage.toLocaleString()}원)
               </span>
             </label>
             <div className="relative">
               <input id="hourlyWage"
                 type="text" inputMode="numeric"
-                placeholder={`최저시급: ${MIN_HOURLY_WAGE.toLocaleString()}`}
+                placeholder={`최저시급: ${minimumWage.toLocaleString()}`}
                 value={hourlyWage}
                 onChange={(e) => {
                   setHourlyWage(formatNum(e.target.value))
@@ -153,7 +159,7 @@ export default function WeeklyHolidayPayCalculatorPage() {
               />
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm pointer-events-none">원</span>
             </div>
-            <p className="hint">{TAX_YEAR}년 최저시급 {MIN_HOURLY_WAGE.toLocaleString()}원 적용 중</p>
+            <p className="hint">{year}년 최저시급 {minimumWage.toLocaleString()}원 적용 중</p>
           </div>
 
           <div>
@@ -192,7 +198,7 @@ export default function WeeklyHolidayPayCalculatorPage() {
           </button>
         </InputCard>
 
-        <CalculationNotice isStale={isStale} />
+        <CalculationNotice isStale={isStale} basisChanged={submittedInput !== null && submittedInput.year !== year} />
 
         {result && (
           <div className="space-y-4 animate-slide-up">
@@ -250,7 +256,7 @@ export default function WeeklyHolidayPayCalculatorPage() {
               </ul>
             </div>
 
-            <Disclaimer year={TAX_YEAR} />
+            <Disclaimer year={(submittedInput?.year ?? year) as PolicyYear} />
           </div>
         )}
 
@@ -298,9 +304,9 @@ export default function WeeklyHolidayPayCalculatorPage() {
                     5시간분, 주 15시간 근무자는 3시간분의 주휴수당을 받습니다.
                   </p>
                   <p>
-                    {TAX_YEAR}년 최저시급은 {MIN_HOURLY_WAGE_2026.toLocaleString()}원이며,
-                    주 40시간 근무자의 주휴수당은 약 {(MIN_HOURLY_WAGE_2026 * 8).toLocaleString()}원,
-                    월 환산 시 약 {Math.floor(MIN_HOURLY_WAGE_2026 * 8 * 4.345).toLocaleString()}원
+                    {year}년 최저시급은 {minimumWage.toLocaleString()}원이며,
+                    주 40시간 근무자의 주휴수당은 약 {(minimumWage * 8).toLocaleString()}원,
+                    월 환산 시 약 {Math.floor(minimumWage * 8 * 4.345).toLocaleString()}원
                     수준입니다.
                   </p>
                 </>
@@ -325,9 +331,9 @@ export default function WeeklyHolidayPayCalculatorPage() {
                   <p>
                     시급제 또는 일급제로 일하는 아르바이트·시간제 근로자는 주휴수당을
                     별도로 받아야 합니다. 회사가 “시급에 주휴수당 포함”이라고 주장하더라도,
-                    이는 시급이 (최저시급 × 1.2) 이상이어야 적법합니다. 예를 들어 {TAX_YEAR}년
-                    최저시급 {MIN_HOURLY_WAGE_2026.toLocaleString()}원 기준, 주휴 포함
-                    시급은 약 {Math.floor(MIN_HOURLY_WAGE_2026 * 1.2).toLocaleString()}원
+                    이는 시급이 (최저시급 × 1.2) 이상이어야 적법합니다. 예를 들어 {year}년
+                    최저시급 {minimumWage.toLocaleString()}원 기준, 주휴 포함
+                    시급은 약 {Math.floor(minimumWage * 1.2).toLocaleString()}원
                     이상이어야 합니다.
                   </p>
                   <p>
@@ -351,15 +357,15 @@ export default function WeeklyHolidayPayCalculatorPage() {
             ],
           }}
           referenceTable={{
-            caption: `${TAX_YEAR}년 최저시급 기준 주별·월별 주휴수당`,
-            footnote: `시간당 임금 ${MIN_HOURLY_WAGE_2026.toLocaleString()}원 기준 (${TAX_YEAR}년 법정 최저시급). 월 환산은 4.345주를 적용합니다.`,
+            caption: `${year}년 최저시급 기준 주별·월별 주휴수당`,
+            footnote: `시간당 임금 ${minimumWage.toLocaleString()}원 기준 (${year}년 법정 최저시급). 월 환산은 4.345주를 적용합니다.`,
             headers: ['1일 주휴시간', '주 주휴수당', '월 주휴수당'],
             rows: [
-              { label: '주 15시간', values: ['3시간', `${(MIN_HOURLY_WAGE_2026 * 3).toLocaleString()}원`, `약 ${Math.floor(MIN_HOURLY_WAGE_2026 * 3 * 4.345 / 1000).toLocaleString()}천원`] },
-              { label: '주 20시간', values: ['4시간', `${(MIN_HOURLY_WAGE_2026 * 4).toLocaleString()}원`, `약 ${Math.floor(MIN_HOURLY_WAGE_2026 * 4 * 4.345 / 1000).toLocaleString()}천원`] },
-              { label: '주 25시간', values: ['5시간', `${(MIN_HOURLY_WAGE_2026 * 5).toLocaleString()}원`, `약 ${Math.floor(MIN_HOURLY_WAGE_2026 * 5 * 4.345 / 1000).toLocaleString()}천원`] },
-              { label: '주 30시간', values: ['6시간', `${(MIN_HOURLY_WAGE_2026 * 6).toLocaleString()}원`, `약 ${Math.floor(MIN_HOURLY_WAGE_2026 * 6 * 4.345 / 1000).toLocaleString()}천원`] },
-              { label: '주 40시간', values: ['8시간 (상한)', `${(MIN_HOURLY_WAGE_2026 * 8).toLocaleString()}원`, `약 ${Math.floor(MIN_HOURLY_WAGE_2026 * 8 * 4.345 / 1000).toLocaleString()}천원`] },
+              { label: '주 15시간', values: ['3시간', `${(minimumWage * 3).toLocaleString()}원`, `약 ${Math.floor(minimumWage * 3 * 4.345 / 1000).toLocaleString()}천원`] },
+              { label: '주 20시간', values: ['4시간', `${(minimumWage * 4).toLocaleString()}원`, `약 ${Math.floor(minimumWage * 4 * 4.345 / 1000).toLocaleString()}천원`] },
+              { label: '주 25시간', values: ['5시간', `${(minimumWage * 5).toLocaleString()}원`, `약 ${Math.floor(minimumWage * 5 * 4.345 / 1000).toLocaleString()}천원`] },
+              { label: '주 30시간', values: ['6시간', `${(minimumWage * 6).toLocaleString()}원`, `약 ${Math.floor(minimumWage * 6 * 4.345 / 1000).toLocaleString()}천원`] },
+              { label: '주 40시간', values: ['8시간 (상한)', `${(minimumWage * 8).toLocaleString()}원`, `약 ${Math.floor(minimumWage * 8 * 4.345 / 1000).toLocaleString()}천원`] },
             ],
           }}
           legalBasis={[
@@ -373,7 +379,7 @@ export default function WeeklyHolidayPayCalculatorPage() {
           ]}
           disclaimer={
             <>
-              본 계산기는 {TAX_YEAR}년 최저시급 {MIN_HOURLY_WAGE_2026.toLocaleString()}원 기준
+              본 계산기는 {year}년 최저시급 {minimumWage.toLocaleString()}원 기준
               법정 산식에 따른 근사값을 제공합니다. 실제 주휴수당은 통상임금 산정 항목,
               근로계약 형태(월급제·시급제), 회사 취업규칙에 따라 달라질 수 있습니다.
               미지급 분쟁은 고용노동부 또는 노무사를 통해 상담하세요.
@@ -393,7 +399,7 @@ export default function WeeklyHolidayPayCalculatorPage() {
             },
             {
               q: '시급에 주휴수당이 포함된다는 회사 말이 맞나요?',
-              a: `시급에 주휴수당을 포함하려면 ① 근로계약서에 명시되어야 하고 ② 시급이 (최저시급 × 1.2) 이상이어야 합니다. ${TAX_YEAR}년 기준 최저시급은 ${MIN_HOURLY_WAGE_2026.toLocaleString()}원이므로 주휴 포함 시급은 약 ${Math.floor(MIN_HOURLY_WAGE_2026 * 1.2).toLocaleString()}원 이상이어야 합니다. 이 조건을 충족하지 못하면 별도로 주휴수당을 청구할 수 있습니다.`,
+              a: `시급에 주휴수당을 포함하려면 ① 근로계약서에 명시되어야 하고 ② 시급이 (최저시급 × 1.2) 이상이어야 합니다. ${year}년 기준 최저시급은 ${minimumWage.toLocaleString()}원이므로 주휴 포함 시급은 약 ${Math.floor(minimumWage * 1.2).toLocaleString()}원 이상이어야 합니다. 이 조건을 충족하지 못하면 별도로 주휴수당을 청구할 수 있습니다.`,
             },
             {
               q: '주말에만 일하는 알바도 주휴수당을 받나요?',

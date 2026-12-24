@@ -12,22 +12,19 @@ import { withParticle } from "@/lib/korean";
  *   수정: 데이터 객체에 monthlyGross 직접 포함
  */
 import Link from 'next/link'
-import { TAX_YEAR, LONG_TERM_CARE_RATIO_LABEL, LONG_TERM_CARE_BASIS_LABEL, TAX_YEAR_AS_OF, RATES, PENSION_LIMITS, getPensionRateForYear, HEALTH_PREMIUM_LIMITS } from '@/lib/constants'
+import { getPolicyFigures } from '@/lib/policyFigures'
+import type { PayrollBasis } from '@/lib/policyYear'
 import { calculateSalary, formatKRW } from '@/lib/salary'
-
-const pensionMinMan = Math.floor(PENSION_LIMITS.min / 10_000)
-const pensionMaxMan = Math.floor(PENSION_LIMITS.max / 10_000)
-const pensionRate = getPensionRateForYear(TAX_YEAR)
-const pensionMaxEmployee = Math.floor(PENSION_LIMITS.max * pensionRate / 10) * 10
+import { calculateEmployeeEmploymentInsurance } from '@/lib/insurancePremiums'
 
 /**
  * 연봉 구간별 참고 실수령액 테이블
  * 조건: 부양가족 1명(본인), 비과세 0, 일반 근로자 기준 근사값
  * monthlyGross: 연봉 ÷ 12 (만원 단위)
  */
-const REFERENCE_TABLE = [24, 30, 36, 40, 48, 50, 60, 70, 80, 100, 120].map((million) => {
+const buildReferenceTable = (asOf: Date) => [24, 30, 36, 40, 48, 50, 60, 70, 80, 100, 120].map((million) => {
   const annualSalary = million * 1_000_000
-  const result = calculateSalary({ annualSalary, nonTaxable: 0, dependents: 1 }, TAX_YEAR_AS_OF)
+  const result = calculateSalary({ annualSalary, nonTaxable: 0, dependents: 1 }, asOf)
   return {
     annual: formatKRW(annualSalary),
     monthlyGross: `${Math.round(result.monthlyGross / 10_000).toLocaleString()}만원`,
@@ -36,7 +33,9 @@ const REFERENCE_TABLE = [24, 30, 36, 40, 48, 50, 60, 70, 80, 100, 120].map((mill
   }
 })
 
-export default function ContentSection() {
+export default function ContentSection({ basis }: { basis: PayrollBasis }) {
+  const figures = getPolicyFigures(basis)
+  const { pensionMinMan, pensionMaxMan, healthLimits } = figures
   return (
     <section className="mt-10 space-y-6" aria-label="연봉 계산 안내">
 
@@ -58,25 +57,27 @@ export default function ContentSection() {
 
         <div>
           <h2 className="text-base font-bold text-slate-800 mb-3">
-            4대보험 계산 방법 ({TAX_YEAR}년 기준)
+            4대보험 계산 방법 ({figures.year}년 기준)
           </h2>
           <ul className="text-sm text-slate-600 leading-relaxed space-y-3 list-none pl-0">
             {[
               {
                 name: '국민연금',
-                desc: `월 과세 급여에서 천원 미만을 버린 기준소득월액의 ${(pensionRate * 100).toFixed(2)}%를 근로자가 부담합니다. 기준소득월액 상한은 ${pensionMaxMan}만원, 하한은 ${pensionMinMan}만원으로 이 범위 내에서만 계산됩니다. 월 급여가 ${pensionMaxMan}만원을 초과해도 ${pensionMaxMan}만원 기준으로 계산되어 최대 ${withParticle(formatKRW(pensionMaxEmployee), "이/가")} 공제됩니다.`,
+                desc: `월 과세 급여에서 천원 미만을 버린 기준소득월액의 ${withParticle(figures.pensionRateLabel, '을/를')} 근로자가 부담합니다. 기준소득월액 상한은 ${pensionMaxMan}만원, 하한은 ${pensionMinMan}만원으로 이 범위 내에서만 계산됩니다. 월 급여가 ${pensionMaxMan}만원을 초과해도 ${pensionMaxMan}만원 기준으로 계산되어 최대 ${withParticle(formatKRW(figures.pensionMaxEmployee), "이/가")} 공제됩니다.`,
               },
               {
                 name: '건강보험',
-                desc: `월 과세 급여(보수월액)의 ${(RATES.healthInsurance * 100).toFixed(3)}%를 근로자가 부담합니다. 회사도 동일 금액을 부담하며, 이 계산기는 근로자 부담분만 표시합니다. 직장가입자 보수월액보험료는 ${TAX_YEAR}년 1월분부터 근로자·회사 합산 월 ${formatKRW(HEALTH_PREMIUM_LIMITS.totalMin)} ~ ${formatKRW(HEALTH_PREMIUM_LIMITS.totalMax)} 범위에서 부과되므로(보건복지부 고시), 근로자 부담분은 월 ${formatKRW(HEALTH_PREMIUM_LIMITS.employeeMin)} ~ ${formatKRW(HEALTH_PREMIUM_LIMITS.employeeMax)} 안에서 계산됩니다. 연봉 5,000만원 기준 월 약 14만원 수준입니다.`,
+                desc: `월 과세 급여(보수월액)의 ${withParticle(figures.healthRateLabel, '을/를')} 근로자가 부담합니다. 회사도 동일 금액을 부담하며, 이 계산기는 근로자 부담분만 표시합니다. ${healthLimits.confirmed
+                  ? `직장가입자 보수월액보험료는 ${figures.year}년 1월분부터 근로자·회사 합산 월 ${formatKRW(healthLimits.totalMin)} ~ ${formatKRW(healthLimits.totalMax)} 범위에서 부과되므로(보건복지부 고시), 근로자 부담분은 월 ${formatKRW(healthLimits.employeeMin)} ~ ${formatKRW(healthLimits.employeeMax)} 안에서 계산됩니다.`
+                  : `직장가입자 보수월액보험료에는 해마다 보건복지부가 고시하는 월 상·하한이 있습니다. ${figures.year}년 상·하한은 아직 고시되지 않아, 상·하한에 따라 결과가 달라질 수 있는 급여는 계산을 보류합니다.`} 연봉 5,000만원 기준 월 약 14만원 수준입니다.`,
               },
               {
                 name: '장기요양보험',
-                desc: `건강보험료에 ${(RATES.longTermCare * 100).toFixed(2)}%를 곱합니다. (${LONG_TERM_CARE_RATIO_LABEL})를 소수점 다섯째 자리에서 반올림한 비율이며, ${LONG_TERM_CARE_BASIS_LABEL}입니다. 2026년 1~10월분은 반올림하기 전 비율을 써서 10원 차이가 날 수 있습니다. 노인 장기요양 서비스 재원 마련을 위해 건강보험료와 함께 납부하며, 건강보험료가 결정되면 자동으로 산출됩니다.`,
+                desc: `건강보험료에 ${withParticle(figures.longTermCareRateLabel, '을/를')} 곱합니다. (${figures.longTermCareRatioLabel})를 소수점 다섯째 자리에서 반올림한 비율이며, ${figures.longTermCareBasisLabel}입니다.${figures.year === 2026 ? ' 2026년 1~10월분은 반올림하기 전 비율을 써서 10원 차이가 날 수 있습니다.' : ''} 노인 장기요양 서비스 재원 마련을 위해 건강보험료와 함께 납부하며, 건강보험료가 결정되면 자동으로 산출됩니다.`,
               },
               {
                 name: '고용보험',
-                desc: `월 과세 급여의 ${(RATES.employment * 100).toFixed(1)}%를 근로자가 부담합니다. 실직 시 실업급여, 육아휴직급여, 직업훈련비 지원 등에 활용됩니다. 월 급여 400만원 기준 약 36,000원 수준입니다.`,
+                desc: `월 과세 급여의 ${withParticle(figures.employmentRateLabel, '을/를')} 근로자가 부담합니다. 실직 시 실업급여, 육아휴직급여, 직업훈련비 지원 등에 활용됩니다. 월 급여 400만원 기준 약 ${calculateEmployeeEmploymentInsurance(4_000_000, basis.asOf).toLocaleString()}원 수준입니다.${figures.employmentPending ? ' 근로자 부담을 1.0%로 올리는 시행령 개정안은 아직 확정되지 않았습니다.' : ''}`,
               },
             ].map(({ name, desc }) => (
               <li key={name} className="flex gap-2.5">
@@ -157,8 +158,10 @@ export default function ContentSection() {
             (국세청 연말정산 안내). 둘째, 의료비·교육비·기부금·신용카드 사용액은 연말정산 시 공제 항목으로
             반영됩니다. 셋째, 월세액 세액공제는 총급여 8,000만원(종합소득금액 7,000만원) 이하의
             무주택 세대주·세대원이 국민주택규모(85㎡) 또는 기준시가 4억원 이하 주택을 임차하고
-            전입신고로 임대차계약서와 주민등록 주소가 같을 때, 월세액 연 1,000만원 한도로 총급여
-            5,500만원 이하 17%, 초과~8,000만원 이하 15%를 공제합니다(국세청 연말정산 안내).
+            전입신고로 임대차계약서와 주민등록 주소가 같을 때, 월세액 연 {figures.year === 2026 ? '1,000만원' : '1,400만원'} 한도로 총급여
+            5,500만원 이하 17%, 초과~8,000만원 이하 15%를 공제합니다({figures.year === 2026
+              ? '국세청 연말정산 안내'
+              : '조세특례제한법 제95조의2, 2027년 귀속. 대통령령으로 정하는 청년은 17%'}).
           </p>
         </div>
 
@@ -166,7 +169,7 @@ export default function ContentSection() {
         <div className="bg-brand-50 rounded-xl p-4 border border-brand-100">
           <p className="text-xs text-brand-700 leading-relaxed">
             <strong className="font-semibold">📌 주의사항:</strong>{' '}
-            본 계산기는 {TAX_YEAR}년 기준 근사값을 제공하며, 실제 급여는 회사 규정·
+            본 계산기는 {figures.year}년 기준 근사값을 제공하며, 실제 급여는 회사 규정·
             두루누리 사회보험 지원·특수 공제 항목 등에 따라 달라질 수 있습니다.
             정확한 세금 신고 및 급여 계산은 반드시 담당 세무사 또는{' '}
             <a
@@ -189,7 +192,7 @@ export default function ContentSection() {
       {/* ── 연봉 구간별 실수령 참고 테이블 ──────────────────── */}
       <div className="card p-6 sm:p-8">
         <h2 className="text-base font-bold text-slate-800 mb-1">
-          연봉별 월 실수령액 참고표 ({TAX_YEAR}년 기준)
+          연봉별 월 실수령액 참고표 ({figures.year}년 기준)
         </h2>
         <p className="text-xs text-slate-500 mb-4">
           부양가족 1명(본인), 비과세 없음, 일반 근로자 기준 근사값입니다.
@@ -207,7 +210,7 @@ export default function ContentSection() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {REFERENCE_TABLE.map(({ annual, monthlyGross, monthlyNet, rate }, i) => (
+              {buildReferenceTable(basis.asOf).map(({ annual, monthlyGross, monthlyNet, rate }, i) => (
                 <tr key={annual} className={i % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}>
                   <td className="px-3 py-2.5 font-semibold text-slate-800">{annual}</td>
                   <td className="px-3 py-2.5 text-right text-slate-500">{monthlyGross}</td>

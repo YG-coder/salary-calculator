@@ -20,7 +20,12 @@ import {
   SALARY_AMOUNTS_MAN,
   type SalaryEvent,
 } from '@/lib/salaryPageData'
-import { SITE_URL, SITE_NAME, TAX_YEAR, TAX_YEAR_AS_OF_LABEL, LONG_TERM_CARE_BASIS_LABEL } from '@/lib/constants'
+import { SITE_URL, SITE_NAME } from '@/lib/constants'
+import { AppliedBasisNotice } from '@/components/policy/BasisPicker'
+import { ByPayrollBasis, PayrollBasisExpiredNotice } from '@/components/policy/PolicyPhase'
+import { getPolicyFigures } from '@/lib/policyFigures'
+import { getServerPayrollBasis, renderByBasis } from '@/lib/serverPolicy'
+import type { PayrollBasis } from '@/lib/policyYear'
 
 type PageProps = {
   params: Promise<{ amount: string }>
@@ -31,6 +36,9 @@ function parseAmount(value: string): number | null {
   if (!isValidSalaryMan(parsed)) return null
   return parsed
 }
+
+/** 새해 뒤에 제목·설명의 연도와 금액이 바뀌도록 한 시간마다 다시 만든다. */
+export const revalidate = 3600
 
 export function generateStaticParams() {
   return SALARY_AMOUNTS_MAN.map((amount) => ({ amount: String(amount) }))
@@ -44,9 +52,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     return { title: `연봉 실수령액 계산기 | ${SITE_NAME}` }
   }
 
-  const { result } = buildSalaryPageData(parsed)
+  const basis = getServerPayrollBasis()
+  const { result } = buildSalaryPageData(parsed, basis.asOf)
 
-  const title = `연봉 ${parsed.toLocaleString()}만원 실수령액 | ${TAX_YEAR}년 세후 월급`
+  const title = `연봉 ${parsed.toLocaleString()}만원 실수령액 | ${basis.year}년 세후 월급`
   const description = `연봉 ${parsed.toLocaleString()}만원 기준 월 실수령액은 약 ${formatKRW(
     result.monthlyNet,
   )}입니다. 4대보험, 소득세, 지방소득세 공제 내역과 세전·세후 차이를 확인하세요.`
@@ -101,8 +110,11 @@ export default async function SalaryDetailPage({ params }: PageProps) {
     notFound()
   }
 
-  const { annualSalary, result, metrics, events, prevAmountMan, nextAmountMan } =
-    buildSalaryPageData(parsed)
+  return <ByPayrollBasis nodes={renderByBasis((basis) => <SalaryDetail parsed={parsed} basis={basis} />)} />
+}
+
+function SalaryDetail({ parsed, basis }: { parsed: number; basis: PayrollBasis }) {
+  const { result, metrics, events, prevAmountMan, nextAmountMan } = buildSalaryPageData(parsed, basis.asOf)
 
   const breakdownRows = [
     { label: '국민연금', desc: result.flags.pensionCapped ? '기준소득월액 상한 적용' : result.flags.pensionFloored ? '기준소득월액 하한 적용' : '월 과세소득 기준', value: result.breakdown.nationalPension },
@@ -125,7 +137,7 @@ export default async function SalaryDetailPage({ params }: PageProps) {
 
       <section className="mb-8">
         <p className="mb-3 inline-flex rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
-          {TAX_YEAR_AS_OF_LABEL} · 부양가족 1명 · 비과세 없음
+          {basis.label} · 부양가족 1명 · 비과세 없음
         </p>
         <h1 className="text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">
           연봉 {parsed.toLocaleString()}만원 실수령액
@@ -135,7 +147,8 @@ export default async function SalaryDetailPage({ params }: PageProps) {
           4대보험과 소득세 공제 내역을 계산했습니다. 실제 급여는 회사의 급여 규정,
           비과세 항목, 부양가족 수, 상여금 지급 방식에 따라 달라질 수 있습니다.
         </p>
-        <p className="mt-2 text-sm text-slate-500">{LONG_TERM_CARE_BASIS_LABEL}입니다.</p>
+        <p className="mt-2 text-sm text-slate-500">{getPolicyFigures(basis).longTermCareBasisLabel}입니다.</p>
+        <PayrollBasisExpiredNotice />
       </section>
 
       {/* 대표 결과 */}
@@ -293,8 +306,12 @@ export default async function SalaryDetailPage({ params }: PageProps) {
         </div>
       </section>
 
+      <div className="mb-4">
+        <AppliedBasisNotice label={basis.label} asOf={basis.asOf} monthlyTaxable={result.monthlyGross} />
+      </div>
+
       <p className="mb-8 rounded-2xl bg-slate-50 p-4 text-sm text-slate-500">
-        본 계산 결과는 {TAX_YEAR}년 기준 요율과 근로소득 간이세액표를 적용한 참고용
+        본 계산 결과는 {basis.year}년 기준 요율과 근로소득 간이세액표를 적용한 참고용
         정보입니다. 실제 급여명세서의 공제액과는 차이가 있을 수 있으며, 세무·노무 판단이
         필요한 경우 전문가 상담을 권장합니다.
       </p>

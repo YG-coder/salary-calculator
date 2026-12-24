@@ -1,6 +1,7 @@
-import { RATES, getHealthPremiumLimits, type HealthPremiumLimits } from './constants'
+import { RATES, getApplicableHealthPremiumLimits, isHealthPremiumLimitSensitive, type ApplicableHealthPremiumLimits } from './constants'
 import { TAX_YEAR_AS_OF } from './policyYear'
 import { createFloor10Rate } from './rateMath'
+import { EMPLOYMENT_INSURANCE_PERIODS, getEmploymentInsuranceRate } from './policy/employmentInsurance'
 import { getLongTermCareRate, LONG_TERM_CARE_RATE_PERIODS } from './policy/annualRates'
 
 // ── 저수준 요율 산술 (제도 상·하한 없음) ──────────────────────────
@@ -9,8 +10,16 @@ import { getLongTermCareRate, LONG_TERM_CARE_RATE_PERIODS } from './policy/annua
  * 상·하한을 적용하지 않는 순수 요율 산술이므로 보험료 결정에는 calculateEmployeeHealthInsurance를 쓴다.
  */
 export const applyHealthInsuranceRate = createFloor10Rate(RATES.healthInsurance)
-export const calculateEmployeeEmploymentInsurance = createFloor10Rate(RATES.employment)
 export const calculateLocalTax = createFloor10Rate(RATES.localTax)
+
+const employmentCalculators = new Map(EMPLOYMENT_INSURANCE_PERIODS.map(period => [
+  period.employeeRate, createFloor10Rate(period.employeeRate),
+]))
+
+/** 고용보험 근로자 부담분(실업급여 보험료율의 1/2). asOfDate는 보험료 월분을 고르는 기준일이다. */
+export function calculateEmployeeEmploymentInsurance(monthlyTaxable: number, asOfDate: Date = TAX_YEAR_AS_OF): number {
+  return employmentCalculators.get(getEmploymentInsuranceRate(asOfDate))!(monthlyTaxable)
+}
 
 const longTermCareCalculators = new Map(LONG_TERM_CARE_RATE_PERIODS.map(period => [
   period.startDate, createFloor10Rate(period.healthPremiumNumerator, period.healthPremiumDenominator),
@@ -36,7 +45,9 @@ export interface EmployeeHealthInsurance {
   /** 상·하한을 적용하기 전 요율 산술 금액 (안내용) */
   uncappedAmount: number
   /** 적용한 상·하한 */
-  limits: HealthPremiumLimits
+  limits: ApplicableHealthPremiumLimits
+  /** 새 상·하한 고시 전이라 금액이 달라질 수 있음. 화면은 이 결과의 금액을 보류한다. */
+  limitUnconfirmed: boolean
 }
 
 /**
@@ -52,16 +63,17 @@ export function calculateEmployeeHealthInsurance(
   monthlyTaxable: number,
   asOfDate: Date = TAX_YEAR_AS_OF,
 ): EmployeeHealthInsurance {
-  const limits = getHealthPremiumLimits(asOfDate)
+  const limits = getApplicableHealthPremiumLimits(asOfDate)
   if (!(monthlyTaxable > 0)) {
-    return { amount: 0, capped: false, floored: false, uncappedAmount: 0, limits }
+    return { amount: 0, capped: false, floored: false, uncappedAmount: 0, limits, limitUnconfirmed: false }
   }
   const uncappedAmount = applyHealthInsuranceRate(monthlyTaxable)
+  const limitUnconfirmed = isHealthPremiumLimitSensitive(uncappedAmount, limits)
   if (uncappedAmount > limits.employeeMax) {
-    return { amount: limits.employeeMax, capped: true, floored: false, uncappedAmount, limits }
+    return { amount: limits.employeeMax, capped: true, floored: false, uncappedAmount, limits, limitUnconfirmed }
   }
   if (uncappedAmount < limits.employeeMin) {
-    return { amount: limits.employeeMin, capped: false, floored: true, uncappedAmount, limits }
+    return { amount: limits.employeeMin, capped: false, floored: true, uncappedAmount, limits, limitUnconfirmed }
   }
-  return { amount: uncappedAmount, capped: false, floored: false, uncappedAmount, limits }
+  return { amount: uncappedAmount, capped: false, floored: false, uncappedAmount, limits, limitUnconfirmed }
 }

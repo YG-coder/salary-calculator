@@ -181,7 +181,7 @@ export function calculateBonusWithholding(
   const localTax = calculateLocalTax(incomeTax)
 
   // ⚠️ 4대보험 중 고용보험만 상여금에 비례해 그달에 부과된다 (보험료징수법 제2조③·제13조②)
-  const employmentInsurance = calculateEmployeeEmploymentInsurance(bonusAmount)
+  const employmentInsurance = calculateEmployeeEmploymentInsurance(bonusAmount, asOfDate)
 
   const totalDeduction = incomeTax + localTax + employmentInsurance
   const netBonus = Math.max(0, bonusAmount - totalDeduction)

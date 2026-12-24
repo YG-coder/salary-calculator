@@ -12,8 +12,12 @@ import NonTaxableNotice from '@/components/calculator/NonTaxableNotice'
 import { validateNonTaxableInput } from '@/lib/nonTaxableInput'
 import { calculatePayrollTax, type PayrollTaxResult } from '@/lib/calculators'
 import { formatKRW } from '@/lib/salary'
+import { withParticle } from '@/lib/korean'
 import { WITHHOLDING_PERCENTAGES, type WithholdingPercentage } from '@/lib/incomeTax'
-import { TAX_YEAR, TAX_YEAR_AS_OF_LABEL, LONG_TERM_CARE_BASIS_LABEL, getPensionRate } from '@/lib/constants'
+import { getPayrollBasis, type PayrollBasisId } from '@/lib/policyYear'
+import { getPolicyFigures } from '@/lib/policyFigures'
+import { PayrollBasisExpiredNotice, usePayrollBasis } from '@/components/policy/PolicyPhase'
+import { AppliedBasisNotice, HealthLimitHold, PayrollBasisPicker } from '@/components/policy/BasisPicker'
 import { InputCard, ResultHighlight, BreakdownCard, Disclaimer } from '@/components/calculator/CalcCard'
 import RelatedCalculators from '@/components/calculator/RelatedCalculators'
 import GuideSection from '@/components/calculator/GuideSection'
@@ -29,13 +33,14 @@ const RELATED = [
 ]
 
 export default function PayrollTaxCalculatorPage() {
-  const pensionRate = getPensionRate()
+  const { basis, isAuto, outdated, setChosen } = usePayrollBasis()
+  const figures = getPolicyFigures(basis)
   const [monthlyGross, setMonthlyGross] = useState('')
   const [nonTaxable, setNonTaxable] = useState('')
   const [dependents, setDependents] = useState('1')
   const [children, setChildren] = useState('0')
   const [withholdingPercentage, setWithholdingPercentage] = useState<WithholdingPercentage>(100)
-  const calculationInputs = { monthlyGross, nonTaxable, dependents, children, withholdingPercentage }
+  const calculationInputs = { monthlyGross, nonTaxable, dependents, children, withholdingPercentage, basisId: basis.id }
   const { result, setResult, isStale, submittedInput } =
     useCalculationResult<PayrollTaxResult, typeof calculationInputs>(calculationInputs)
 
@@ -48,14 +53,14 @@ export default function PayrollTaxCalculatorPage() {
       nonTaxable: parseNum(nonTaxable),
       dependents: Math.max(1, Number(dependents) || 1),
       childCount8to20: Math.min(Number(children) || 0, Math.max(0, (Number(dependents) || 1) - 1)),
-    }))
-  }, [monthlyGross, nonTaxable, dependents, children, withholdingPercentage, setResult])
+    }, basis.asOf))
+  }, [monthlyGross, nonTaxable, dependents, children, withholdingPercentage, basis, setResult])
 
   const grossNum = parseNum(monthlyGross)
   const nonTaxableValidation = validateNonTaxableInput(nonTaxable, grossNum >= 100_000 ? grossNum : null)
   const isValid = grossNum >= 100_000 && !nonTaxableValidation.error
   const referenceRows = [2_000_000, 3_000_000, 4_000_000, 5_000_000, 7_000_000, 10_000_000].map((gross) => {
-    const calculated = calculatePayrollTax({ monthlyGross: gross, nonTaxable: 0, dependents: 1 })
+    const calculated = calculatePayrollTax({ monthlyGross: gross, nonTaxable: 0, dependents: 1 }, basis.asOf)
     const insurance = calculated.nationalPension + calculated.healthInsurance + calculated.longTermCare + calculated.employment
     return {
       label: `월 ${(gross / 10_000).toLocaleString()}만원`,
@@ -63,13 +68,21 @@ export default function PayrollTaxCalculatorPage() {
     }
   })
 
+  // 공제대상가족의 소득 요건: 소득세법 제50조. 2027년 귀속부터 300만원(근로소득만 있으면 총급여 750만원)으로 오른다(법률 제22151호).
+  const familyLimits = basis.year === 2026 ? { income: '100만원', salary: '500만원' } : { income: '300만원', salary: '750만원' }
+  const submittedBasis = getPayrollBasis((submittedInput?.basisId ?? basis.id) as PayrollBasisId)
+  const submittedFigures = getPolicyFigures(submittedBasis)
+
   return (
     <main className="flex-1 max-w-3xl mx-auto px-4 py-10">
       <h1 className="text-3xl font-bold mb-2">급여 세금 간편 계산</h1>
-      <p className="text-gray-500 mb-6">{TAX_YEAR_AS_OF_LABEL} · 월급여 기준 공제세금 빠른 확인<span className="block text-sm">{LONG_TERM_CARE_BASIS_LABEL}</span></p>
+      <p className="text-gray-500 mb-6">{basis.label} · 월급여 기준 공제세금 빠른 확인<span className="block text-sm">{figures.longTermCareBasisLabel}</span></p>
+      <PayrollBasisExpiredNotice />
 
       <div className="mt-6 space-y-6">
         <InputCard title="월급여 정보 입력">
+          <PayrollBasisPicker basis={basis} isAuto={isAuto} outdated={outdated} onChoose={setChosen} />
+
           <div>
             <label htmlFor="monthlyGross" className="label">월 세전 급여 <span className="text-red-400">*</span></label>
             <div className="relative">
@@ -163,9 +176,11 @@ export default function PayrollTaxCalculatorPage() {
           </button>
         </InputCard>
 
-        <CalculationNotice isStale={isStale} />
+        <CalculationNotice isStale={isStale} basisChanged={submittedInput !== null && submittedInput.basisId !== basis.id} />
 
-        {result && (
+        {result?.healthLimitUnconfirmed && <HealthLimitHold year={submittedBasis.year} />}
+
+        {result && !result.healthLimitUnconfirmed && (
           <div className="space-y-4 animate-slide-up">
             <ResultHighlight
               label="월 실수령액"
@@ -176,17 +191,20 @@ export default function PayrollTaxCalculatorPage() {
             <BreakdownCard
               title="월 공제 내역"
               items={[
-                { label: `국민연금 (${(pensionRate * 100).toFixed(2)}%)`, value: formatKRW(result.nationalPension) },
-                { label: '건강보험 (3.595%)', value: formatKRW(result.healthInsurance) },
+                { label: `국민연금 (${submittedFigures.pensionRateLabel})`, value: formatKRW(result.nationalPension) },
+                { label: `건강보험 (${submittedFigures.healthRateLabel})`, value: formatKRW(result.healthInsurance) },
                 { label: '장기요양 (건보료 기준)', value: formatKRW(result.longTermCare) },
-                { label: '고용보험 (0.9%)', value: formatKRW(result.employment) },
+                { label: `고용보험 (${submittedFigures.employmentRateLabel})`, value: formatKRW(result.employment) },
                 { label: `소득세 (원천징수 ${submittedInput?.withholdingPercentage}%)`, value: formatKRW(result.incomeTax) },
                 { label: '지방소득세 (소득세×10%)', value: formatKRW(result.localTax) },
                 { label: '월 총 공제', value: `-${formatKRW(result.totalDeduction)}`, highlight: true, color: 'text-red-600' },
               ]}
             />
 
-            <Disclaimer year={TAX_YEAR} />
+            <AppliedBasisNotice label={`${submittedBasis.label} · ${submittedFigures.longTermCareBasisLabel}`} asOf={submittedBasis.asOf}
+              monthlyTaxable={parseNum(submittedInput?.monthlyGross ?? '') - parseNum(submittedInput?.nonTaxable ?? '')} />
+
+            <Disclaimer year={submittedBasis.year} />
           </div>
         )}
 
@@ -247,8 +265,8 @@ export default function PayrollTaxCalculatorPage() {
                   본인을 포함한 공제대상 가족 수에 따라 국세청 근로소득 간이세액표의
                   원천징수 세액이 달라집니다. 본인을 포함해
                   배우자, 직계존비속(부모·자녀), 형제자매 중 일정 요건을 충족하는
-                  사람이 대상입니다. 배우자와 부양가족의 소득 요건은 연간 소득금액 합계 100만원 이하입니다.
-                  근로소득만 있으면 총급여 500만원 이하까지 포함합니다.
+                  사람이 대상입니다. 배우자와 부양가족의 소득 요건은 연간 소득금액 합계 {familyLimits.income} 이하입니다.
+                  근로소득만 있으면 총급여 {familyLimits.salary} 이하까지 포함합니다.
                   가족 관계별 나이와 생계 요건도 함께 확인하세요.
                 </p>
               ),
@@ -281,7 +299,7 @@ export default function PayrollTaxCalculatorPage() {
           referenceTable={{
             caption: '월급별 공제 합계 참고표',
             footnote:
-              `${TAX_YEAR}년 요율 기준, 부양가족 1명·비과세 없음·원천징수 100% 가정. 실수령액은 회사 정책에 따라 다를 수 있습니다.`,
+              `${basis.year}년 요율 기준, 부양가족 1명·비과세 없음·원천징수 100% 가정. 실수령액은 회사 정책에 따라 다를 수 있습니다.`,
             headers: ['4대보험', '소득세+지방세', '월 실수령'],
             rows: referenceRows,
           }}
@@ -300,7 +318,7 @@ export default function PayrollTaxCalculatorPage() {
           ]}
           disclaimer={
             <>
-              본 계산기는 {TAX_YEAR}년 기준 근로소득 간이세액표에 선택한 비율을 적용한 예상값입니다. 회사가
+              본 계산기는 {basis.year}년 기준 근로소득 간이세액표에 선택한 비율을 적용한 예상값입니다. 회사가
               적용하는 간이세액표 비율(80%·100%·120%), 추가 공제 신고(주택자금·기부금
               등), 회사 규정에 따라 실제 공제액과 차이가 발생할 수 있습니다. 정확한
               세액은 국세청 홈택스의 간이세액표 조회 또는 회사 인사담당부서에 문의하세요.
@@ -324,7 +342,7 @@ export default function PayrollTaxCalculatorPage() {
             },
             {
               q: '부양가족은 어떤 사람이 대상인가요?',
-              a: '본인과 기본공제 요건을 충족하는 가족을 셉니다. 배우자는 나이 제한이 없고, 일반적으로 직계존속은 60세 이상, 직계비속은 20세 이하, 형제자매는 20세 이하 또는 60세 이상입니다. 배우자와 부양가족은 연간 소득금액 합계가 100만원을 초과하면 제외합니다. 근로소득만 있으면 총급여 500만원 이하까지 포함합니다. 생계 요건과 장애인 나이 요건 예외도 확인하세요.',
+              a: `본인과 기본공제 요건을 충족하는 가족을 셉니다. 배우자는 나이 제한이 없고, 일반적으로 직계존속은 60세 이상, 직계비속은 20세 이하, 형제자매는 20세 이하 또는 60세 이상입니다. 배우자와 부양가족은 연간 소득금액 합계가 ${withParticle(familyLimits.income, "을/를")} 초과하면 제외합니다. 근로소득만 있으면 총급여 ${familyLimits.salary} 이하까지 포함합니다. 생계 요건과 장애인 나이 요건 예외도 확인하세요.`,
             },
             {
               q: '연말정산 환급금은 언제 받나요?',
@@ -332,11 +350,11 @@ export default function PayrollTaxCalculatorPage() {
             },
             {
               q: '4대보험과 소득세 중 어느 게 더 많이 떼나요?',
-              a: '연봉 5,000만원 미만 구간에서는 4대보험 부담이 소득세보다 큽니다. 4대보험은 월급의 약 9%로 정률 부과되는 반면, 소득세는 누진세율이 적용되어 연봉 4,000만원 미만은 실효세율 3% 내외에 불과합니다. 연봉이 7,000만원을 넘으면 소득세 부담이 4대보험을 추월하기 시작하며, 1억원 이상에서는 소득세가 훨씬 큽니다.',
+              a: `연봉 5,000만원 미만 구간에서는 4대보험 부담이 소득세보다 큽니다. 4대보험은 월급의 ${figures.employeeInsuranceShareLabel}로 정률 부과되는 반면, 소득세는 누진세율이 적용되어 연봉 4,000만원 미만은 실효세율 3% 내외에 불과합니다. 연봉이 7,000만원을 넘으면 소득세 부담이 4대보험을 추월하기 시작하며, 1억원 이상에서는 소득세가 훨씬 큽니다.`,
             },
             {
               q: '실수령액을 늘리는 방법이 있나요?',
-              a: '① 비과세 항목 최대 활용(식대 월 20만원·차량유지비 월 20만원·6세 이하 자녀 보육수당 자녀 1인당 월 20만원), ② 부양가족 등록 확인(소득 없는 부모·자녀), ③ 연금계좌 세액공제(연금저축 연 600만원, 퇴직연금 합산 연 900만원 한도, 총급여 5,500만원 이하 15%·초과 12%, 지방소득세 포함 16.5%·13.2% — 공제 효과는 소득·납입액과 다른 공제·감면에 따라 달라지며, 환급액은 이미 낸 세금(기납부세액)에서 공제·감면 후 최종 세금(결정세액)을 뺀 차액으로 정해집니다), ④ 의료비·교육비·기부금 영수증 챙기기, ⑤ 요건을 갖춘 무주택자의 월세액 세액공제(총급여 8,000만원 이하, 월세액 연 1,000만원 한도, 15~17%)·주택임차차입금 원리금 상환액 공제 등이 효과적입니다.',
+              a: `① 비과세 항목 최대 활용(식대 월 20만원·차량유지비 월 20만원·6세 이하 자녀 보육수당 자녀 1인당 월 20만원), ② 부양가족 등록 확인(소득 없는 부모·자녀), ③ 연금계좌 세액공제(연금저축 연 600만원, 퇴직연금 합산 연 900만원 한도, 총급여 5,500만원 이하 15%·초과 12%, 지방소득세 포함 16.5%·13.2% — 공제 효과는 소득·납입액과 다른 공제·감면에 따라 달라지며, 환급액은 이미 낸 세금(기납부세액)에서 공제·감면 후 최종 세금(결정세액)을 뺀 차액으로 정해집니다), ④ 의료비·교육비·기부금 영수증 챙기기, ⑤ 요건을 갖춘 무주택자의 월세액 세액공제(총급여 8,000만원 이하, 월세액 연 ${basis.year === 2026 ? '1,000만원' : '1,400만원'} 한도, 15~17%)·주택임차차입금 원리금 상환액 공제 등이 효과적입니다.`,
             },
             {
               q: '회사가 임의로 공제 항목을 늘려도 되나요?',

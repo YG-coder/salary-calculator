@@ -101,7 +101,7 @@ it('미지원·미입력·잘못된 입력의 모든 조합에 금액 결과나 
       }
     }
   }
-  for (const lastWorkingDate of ['2027-01-01','2026-02-29','']) {
+  for (const lastWorkingDate of ['2028-01-01','2026-02-29','']) {
     const view=uiHarness(()=>RetirementTaxForm({...props,lastWorkingDate}))
     prepare(view);calculate(view)
     expect(view.props('ResultHighlight')).toBeUndefined()

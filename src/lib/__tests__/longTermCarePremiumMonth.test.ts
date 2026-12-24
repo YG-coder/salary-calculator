@@ -156,9 +156,11 @@ describe('여섯 계산 경로가 같은 월분 기준을 쓴다 (월 과세급�
     }
   })
 
-  it('2027년 13.90% 선등록과 2026년 전체 급여 지원 범위는 그대로다', () => {
+  // 2026-12-24 변경: 2027년 1~6월 급여 기준을 등록해, 거부 경계를 등록 기간이 끝나는 7월 1일로 옮겼다.
+  it('2027년 13.90%를 급여 계산에도 쓰고, 등록하지 않은 7월은 거부한다', () => {
     expect(calculateLongTermCare(100_000, JAN_2027)).toBe(13_900)
-    expect(() => calculateSalary({ annualSalary: ANNUAL, nonTaxable: 0, dependents: 1 }, JAN_2027)).toThrow('2026년 정책 데이터')
+    expect(calculateSalary({ annualSalary: ANNUAL, nonTaxable: 0, dependents: 1 }, JAN_2027).breakdown.longTermCare).toBe(12_510)
+    expect(() => calculateSalary({ annualSalary: ANNUAL, nonTaxable: 0, dependents: 1 }, kst('2027-07-01T00:00:00'))).toThrow('2027년 6월 정책 데이터')
     expect(() => calculateLongTermCare(HEALTH, kst('2025-12-31T23:59:59.999'))).toThrow(RangeError)
   })
 })

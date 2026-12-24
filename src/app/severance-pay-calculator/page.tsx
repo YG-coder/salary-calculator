@@ -11,7 +11,7 @@ import CalculationNotice from '@/components/calculator/CalculationNotice'
 import { calculateSeverancePay, type SeverancePayResult } from '@/lib/calculators'
 import { getRetirementDate, getSeveranceTenure } from '@/lib/severanceDates'
 import { formatKRW } from '@/lib/salary'
-import { TAX_YEAR } from '@/lib/constants'
+import { useCurrentPolicyYear } from '@/components/policy/PolicyPhase'
 import { InputCard, ResultHighlight, BreakdownCard, Disclaimer } from '@/components/calculator/CalcCard'
 import RelatedCalculators from '@/components/calculator/RelatedCalculators'
 import GuideSection from '@/components/calculator/GuideSection'
@@ -28,6 +28,7 @@ const RELATED = [
 ]
 
 export default function SeverancePayCalculatorPage() {
+  const policyYear = useCurrentPolicyYear()
   const [month1, setMonth1] = useState('')
   const [month2, setMonth2] = useState('')
   const [month3, setMonth3] = useState('')
@@ -69,7 +70,7 @@ export default function SeverancePayCalculatorPage() {
   return (
     <main className="flex-1 max-w-3xl mx-auto px-4 py-10">
       <h1 className="text-3xl font-bold mb-2">퇴직금 계산기</h1>
-      <p className="text-gray-500 mb-6">{TAX_YEAR}년 기준 · 근로자퇴직급여보장법 기준</p>
+      <p className="text-gray-500 mb-6">{policyYear}년 기준 · 근로자퇴직급여보장법 기준</p>
 
       <div className="mt-6 space-y-6">
         <InputCard title="퇴직금 정보 입력">
@@ -245,7 +246,7 @@ export default function SeverancePayCalculatorPage() {
                 lastWorkingDate={submittedInput.lastWorkingDate}
               />
             )}
-            <Disclaimer year={TAX_YEAR} extra="상여금·연차수당 포함 여부, 특수 근로형태 등에 따라 실제 금액이 달라질 수 있습니다." />
+            <Disclaimer year={policyYear} extra="상여금·연차수당 포함 여부, 특수 근로형태 등에 따라 실제 금액이 달라질 수 있습니다." />
           </div>
         )}
 
@@ -383,7 +384,7 @@ export default function SeverancePayCalculatorPage() {
           ]}
           disclaimer={
             <>
-              본 계산기는 {TAX_YEAR}년 기준 법정 산식에 따른 근사값을 제공합니다. 실제
+              본 계산기는 {policyYear}년 기준 법정 산식에 따른 근사값을 제공합니다. 실제
               퇴직금은 회사 취업규칙, 단체협약, 평균임금 산정 항목의 범위(특별상여·휴가비
               등), 중간정산 이력 등에 따라 달라질 수 있습니다. 정확한 금액은 회사 인사담당
               부서 또는 노무사와 상담하세요.
